@@ -1,0 +1,420 @@
+import {decimal} from './pricing.js';
+import {consumption, inventory, localDay, monthlyOrders, normalizeName, operationalValidators, paymentLabel, ranking, statuses} from './operations.js';
+
+import {previewClientDocument, setupPaymentSelect} from './client-document.js';
+
+const $ = id => document.getElementById(id);
+const info = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:6});
+const money = new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
+const showDate = date => date.split('-').reverse().join('/');
+const pretty = amount => info.format(amount);
+const hasUnitName = value => /\p{L}/u.test(value);
+
+function node(tag, text, className) {
+  const element = document.createElement(tag);
+  if (text !== undefined) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+function button(text, onClick) {
+  const element = node('button',text,'button light');
+  element.type = 'button';
+  element.addEventListener('click',onClick);
+  return element;
+}
+
+function options(select, entries, value) {
+  select.replaceChildren(...entries.map(([key,label]) => new Option(label,key)));
+  if (value !== undefined) select.value = value;
+}
+
+function labeled(label, field) {
+  const wrapper = node('label',label);
+  field.setAttribute('aria-label',label);
+  wrapper.append(field);
+  return wrapper;
+}
+
+function speakError(id, text) {
+  $(id).textContent = text;
+  $(id).hidden = !text;
+}
+
+function fields(form, values) {
+  for (const [name,value] of Object.entries(values)) form.elements[name].value = value;
+}
+
+function changed(old) {
+  return {id:old?.id ?? crypto.randomUUID(), updated:Math.max(Date.now(),(old?.updated ?? 0) + 1)};
+}
+
+export function setupOperations(getWorkspace, save, notify) {
+  const order = $('order-form');
+  const materialForm = $('material-form');
+  const receiptForm = $('receipt-form');
+  let editingOrder;
+  let editingMaterial;
+  let receiptMaterial;
+  let loadedRecipe;
+  let rulesEdited = false;
+  $('agenda-month').value = localDay().slice(0,7);
+
+  function update(patch, message) {
+    const saved = save(patch);
+    render();
+    notify(saved ? (typeof message === 'function' ? message() : message) :
+      'Falha ao salvar neste navegador. Exporte uma cópia para guardar os dados.');
+  }
+
+  function recipeFor(product) {
+    const target = normalizeName(product);
+    return getWorkspace().recipes.find(recipe => normalizeName(recipe.product) === target);
+  }
+
+  function ruleEditor(rule) {
+    const materials = getWorkspace().materials;
+    const row = node('div',undefined,'rule');
+    const materialsSelect = node('select');
+    const amount = node('input');
+    const basis = node('select');
+    const batchYield = node('input');
+    materialsSelect.dataset.field = 'materialId';
+    amount.dataset.field = 'amount';
+    basis.dataset.field = 'basis';
+    batchYield.dataset.field = 'yield';
+    materialsSelect.required = true;
+    amount.required = true;
+    amount.inputMode = 'decimal';
+    amount.value = rule?.amount ?? '';
+    batchYield.type = 'number';
+    batchYield.min = '1';
+    batchYield.max = '100000';
+    batchYield.value = rule?.yield ?? '';
+    options(materialsSelect,[['','Selecione'],...materials.map(item => [item.id,item.name+' ('+item.unit+')'])],rule?.materialId ?? '');
+    options(basis,[['unit','Por unidade pedida'],['order','Por pedido inteiro'],['batch','Por folha ou lote']],rule?.basis ?? 'unit');
+    const yieldLabel = labeled('Peças por folha ou lote',batchYield);
+    function changeBasis() {
+      yieldLabel.hidden = basis.value !== 'batch';
+      batchYield.required = basis.value === 'batch';
+    }
+    basis.addEventListener('change',changeBasis);
+    changeBasis();
+    row.append(labeled('Material',materialsSelect),labeled('Quantidade do material',amount),
+      labeled('Como calcular a baixa',basis),yieldLabel,button('Remover material',() => {
+        row.remove();
+        rulesEdited = true;
+        refreshRecipeHint();
+      }));
+    return row;
+  }
+
+  function readRules() {
+    return Array.from($('order-rules').children,row => {
+      const value = field => row.querySelector('[data-field="'+field+'"]').value;
+      const basis = value('basis');
+      return {
+        materialId:value('materialId'),amount:decimal(value('amount')),basis,
+        ...(basis === 'batch' ? {yield:decimal(value('yield'))} : {})
+      };
+    });
+  }
+
+  function refreshRecipeHint() {
+    const current = recipeFor(order.elements.product.value);
+    $('load-recipe').hidden = !current || (loadedRecipe?.id === current.id && !rulesEdited);
+    const loaded = current && loadedRecipe?.id === current.id && !rulesEdited;
+    $('recipe-ready').hidden = !loaded;
+    $('recipe-ready').textContent = loaded ? 'Materiais cadastrados para este produto carregados.' : '';
+  }
+
+  function loadRecipe(recipe) {
+    $('order-rules').replaceChildren(...recipe.rules.map(ruleEditor));
+    loadedRecipe = recipe;
+    rulesEdited = false;
+    refreshRecipeHint();
+  }
+
+  function newOrder(values = {}, existing) {
+    editingOrder = existing;
+    loadedRecipe = undefined;
+    rulesEdited = false;
+    const ws = getWorkspace();
+    const products = new Map();
+    for (const name of [...ws.templates.map(item=>item.form.name),...ws.recipes.map(item=>item.product),...ws.orders.map(item=>item.product)]) {
+      if (name) products.set(normalizeName(name),name);
+    }
+    $('order-products').replaceChildren(...[...products.values()].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(name => new Option(name)));
+    order.reset();
+    options(order.elements.status,Object.entries(statuses),existing?.status ?? 'progress');
+    setupPaymentSelect(order.elements.payment);
+    $('order-title').textContent = existing ? 'Editar pedido' : 'Novo pedido';
+    fields(order,{
+      product:'',customer:'',quantity:1,total:'',orderDate:localDay(),dueDate:'',notes:'',payment:'pending',paymentMethod:'',...values
+    });
+    $('order-rules').replaceChildren(...(existing?.rules ?? []).map(ruleEditor));
+    $('add-rule').disabled = !ws.materials.length;
+    $('order-material-hint').textContent = ws.materials.length
+      ? 'O saldo é atualizado ao salvar. Use “por folha ou lote” para arredondar para lotes inteiros.'
+      : 'Cadastre materiais na aba Estoque para calcular a baixa dos pedidos.';
+    speakError('order-error','');
+    const recipe = recipeFor(order.elements.product.value);
+    if (!existing && recipe) loadRecipe(recipe);
+    refreshRecipeHint();
+    if (!$('order-dialog').open) $('order-dialog').showModal();
+  }
+
+  function openExisting(entry) {
+    newOrder({
+      product:entry.product,customer:entry.customer,quantity:entry.quantity,total:entry.total ?? '',
+      orderDate:entry.orderDate,dueDate:entry.dueDate,notes:entry.notes,
+      payment:entry.payment ?? 'unknown',paymentMethod:entry.paymentMethod ?? ''
+    },entry);
+  }
+
+  function openMaterial(existing) {
+    editingMaterial = existing;
+    materialForm.reset();
+    fields(materialForm,{name:existing?.name ?? '',unit:existing?.unit ?? '',
+      minimum:existing?.minimum ?? 0,ageLimit:existing?.ageLimit ?? 60});
+    const ws = getWorkspace();
+    const inUse = existing && (ws.receipts.some(item=>item.materialId===existing.id) ||
+      [...ws.orders,...ws.recipes].some(item=>item.rules.some(rule=>rule.materialId===existing.id)));
+    materialForm.elements.unit.readOnly = Boolean(inUse && hasUnitName(existing.unit));
+    $('material-title').textContent = existing ? 'Editar material' : 'Novo material';
+    speakError('material-error','');
+    $('material-dialog').showModal();
+  }
+
+  function openReceipt(material) {
+    receiptMaterial = material;
+    receiptForm.reset();
+    $('receipt-material').textContent = material.name+' · '+material.unit;
+    receiptForm.elements.date.value = localDay();
+    receiptForm.elements.date.max = localDay();
+    speakError('receipt-error','');
+    $('receipt-dialog').showModal();
+  }
+
+  $('new-order').addEventListener('click',()=>newOrder());
+  $('new-material').addEventListener('click',()=>openMaterial());
+  $('agenda-month').addEventListener('input',render);
+  $('current-month').addEventListener('click',()=>{
+    $('agenda-month').value = localDay().slice(0,7);
+    render();
+  });
+  for (const close of document.querySelectorAll('[data-close]')) {
+    close.addEventListener('click',() => $(close.dataset.close).close());
+  }
+  $('add-rule').addEventListener('click',()=>{
+    if ($('order-rules').children.length >= 40) return notify('Limite de 40 linhas de materiais por pedido.');
+    $('order-rules').append(ruleEditor());
+    rulesEdited = true;
+    refreshRecipeHint();
+  });
+  $('order-rules').addEventListener('input',()=>{
+    rulesEdited = true;
+    refreshRecipeHint();
+  });
+  order.elements.product.addEventListener('input',refreshRecipeHint);
+  order.elements.product.addEventListener('change',()=>{
+    const recipe = recipeFor(order.elements.product.value);
+    if (editingOrder || rulesEdited || recipe?.id === loadedRecipe?.id) return;
+    if (recipe) loadRecipe(recipe);
+    else if (loadedRecipe) {
+      $('order-rules').replaceChildren();
+      loadedRecipe = undefined;
+    }
+  });
+  order.elements.product.addEventListener('change',refreshRecipeHint);
+  $('load-recipe').addEventListener('click',()=>{
+    const recipe = recipeFor(order.elements.product.value);
+    if (recipe) loadRecipe(recipe);
+  });
+  order.addEventListener('submit',event=>{
+    event.preventDefault();
+    const input = new FormData(order);
+    const rules = readRules();
+    const entry = {
+      ...changed(editingOrder),product:input.get('product').trim(),customer:input.get('customer').trim(),
+      quantity:decimal(input.get('quantity')),status:input.get('status'),orderDate:input.get('orderDate'),
+      stockDate:editingOrder?.stockDate ?? localDay(),dueDate:input.get('dueDate'),
+      payment:input.get('payment'),paymentMethod:input.get('paymentMethod').trim(),
+      total:input.get('total').trim() ? decimal(input.get('total')) : null,notes:input.get('notes').trim(),rules
+    };
+    if (!operationalValidators.orders(entry)) {
+      return speakError('order-error','Confira o produto, a quantidade, as datas e os valores dos materiais.');
+    }
+    const patch = {orders:[entry]};
+    if (input.has('reuse')) {
+      if (!rules.length) return speakError('order-error','Adicione um material para guardar o consumo deste produto.');
+      patch.recipes = [{...changed(recipeFor(entry.product)),product:entry.product,rules}];
+    }
+    $('agenda-month').value = entry.orderDate.slice(0,7);
+    $('order-dialog').close();
+    update(patch,() => {
+      if (!rules.length) return 'Pedido salvo sem baixa de materiais.';
+      if (entry.status === 'canceled') return 'Pedido cancelado salvo. Estoque atualizado.';
+      const used = consumption(rules,entry.quantity);
+      const low = inventory(getWorkspace()).filter(item=>used.has(item.id) && item.low);
+      return low.length ? 'Pedido salvo. Estoque baixo: '+low.map(item=>item.name).join(', ')+'.' :
+        'Pedido salvo. Estoque atualizado.';
+    });
+  });
+  materialForm.addEventListener('submit',event=>{
+    event.preventDefault();
+    const input = new FormData(materialForm);
+    const material = {...changed(editingMaterial),name:input.get('name').trim(),
+      unit:input.get('unit').trim(),minimum:decimal(input.get('minimum')),ageLimit:decimal(input.get('ageLimit'))};
+    if (!hasUnitName(material.unit)) {
+      return speakError('material-error','Informe uma unidade como folhas, peças ou metros. Para informar a quantidade, use Registrar entrada.');
+    }
+    if (!operationalValidators.materials(material)) return speakError('material-error','Confira o nome, a unidade e os limites dos alertas.');
+    if (getWorkspace().materials.some(item=>item.id!==material.id && normalizeName(item.name)===normalizeName(material.name))) {
+      return speakError('material-error','Já existe um material com esse nome.');
+    }
+    $('material-dialog').close();
+    update({materials:[material]},'Material salvo.');
+  });
+  receiptForm.addEventListener('submit',event=>{
+    event.preventDefault();
+    const input = new FormData(receiptForm);
+    const receipt = {...changed(),materialId:receiptMaterial.id,amount:decimal(input.get('amount')),date:input.get('date')};
+    if (!operationalValidators.receipts(receipt) || receipt.date > localDay()) {
+      return speakError('receipt-error','Informe uma quantidade positiva e uma data de entrada até hoje.');
+    }
+    $('receipt-dialog').close();
+    update({receipts:[receipt]},'Entrada registrada. Estoque atualizado.');
+  });
+
+  function orderCard(entry, stock) {
+    const card = node('article',undefined,'order-card');
+    const lines = [entry.customer,pretty(entry.quantity)+' un.',entry.total === null ? '' : money.format(entry.total)].filter(Boolean);
+    const details = [showDate(entry.orderDate)];
+    if (entry.dueDate) details.push('Prazo '+showDate(entry.dueDate));
+    card.append(node('h3',entry.product),node('p',lines.join(' · '),'hint'),node('p',details.join(' · '),'hint'));
+    card.append(node('p',paymentLabel(entry.payment),'payment-tag'), ...(entry.paymentMethod ? [node('p',entry.paymentMethod,'hint')] : []));
+    if (entry.dueDate && entry.dueDate < localDay() && ['progress','approved'].includes(entry.status)) {
+      card.append(node('p','Prazo vencido','form-error'));
+    }
+    if (entry.notes) card.append(node('p',entry.notes,'hint'));
+    if (entry.status !== 'canceled') {
+      const amounts = consumption(entry.rules,entry.quantity);
+      const low = stock.filter(item=>amounts.has(item.id) && item.low);
+      if (low.length) card.append(node('p','Estoque baixo: '+low.map(item=>item.name).join(', '),'form-error'));
+      if (!entry.rules.length) card.append(node('p','Sem materiais vinculados','hint'));
+    }
+    const select = node('select');
+    options(select,Object.entries(statuses),entry.status);
+    select.addEventListener('change',()=>{
+      const status = select.value;
+      if (status === 'canceled' && !window.confirm('Cancelar este pedido e devolver os materiais vinculados ao saldo?')) {
+        select.value = entry.status;
+        return;
+      }
+      update({orders:[{...entry,...changed(entry),status}]},'Status atualizado.');
+    });
+    const actions = node('div',undefined,'actions row');
+    actions.append(button('Editar pedido',()=>openExisting(entry)),button('Ficha da cliente',()=>{
+      if (!entry.customer) {
+        openExisting(entry);
+        order.elements.customer.focus();
+        notify('Preencha e salve o nome da cliente antes de gerar a ficha.');
+        return;
+      }
+      previewClientDocument(entry,'Ficha do pedido');
+    }));
+    card.append(labeled('Mover para',select),actions);
+    return card;
+  }
+
+  function renderAgenda(ws, stock) {
+    const month = $('agenda-month').value || localDay().slice(0,7);
+    const orders = monthlyOrders(ws.orders,month).sort((a,b)=>
+      (a.dueDate || '9999').localeCompare(b.dueDate || '9999') || a.orderDate.localeCompare(b.orderDate)
+    );
+    const board = $('kanban');
+    board.replaceChildren();
+    for (const [status,label] of Object.entries(statuses)) {
+      const group = orders.filter(item=>item.status===status);
+      if (status === 'canceled') {
+        $('canceled-count').textContent = '('+group.length+')';
+        $('canceled-list').replaceChildren(...(group.length ? group.map(item=>orderCard(item,stock)) :
+          [node('p','Nenhum pedido cancelado neste mês.','hint')]));
+        continue;
+      }
+      const lane = node('section',undefined,'lane');
+      const list = node('div',undefined,'stack');
+      list.append(...(group.length ? group.map(item=>orderCard(item,stock)) : [node('p','Nenhum pedido neste status.','hint')]));
+      lane.append(node('h2',label+' ('+group.length+')'),list);
+      board.append(lane);
+    }
+    const ranks = ranking(orders);
+    const target = $('ranking');
+    if (ranks.length) {
+      const table = node('table');
+      const header = table.createTHead().insertRow();
+      for (const label of ['Produto','Pedidos','Unidades']) {
+        const cell = node('th',label);
+        cell.scope = 'col';
+        header.append(cell);
+      }
+      const tbody = table.createTBody();
+      for (const item of ranks) {
+        const row = tbody.insertRow();
+        for (const value of [item.product,pretty(item.orders),pretty(item.units)]) row.insertCell().textContent = value;
+      }
+      target.replaceChildren(table);
+    } else {
+      target.replaceChildren(node('p','Os produtos aparecem aqui após o lançamento dos pedidos do mês.','hint'));
+    }
+    const flagged = stock.filter(item=>item.low || item.agingAmount>0).length;
+    const alert = $('agenda-alert');
+    alert.hidden = !flagged;
+    const alertLink = node('a','Ver alertas de estoque');
+    alertLink.href = '#estoque';
+    alert.replaceChildren((flagged===1 ? '1 material com alerta. ' : flagged+' materiais com alerta. '),alertLink);
+  }
+
+  function renderStock(ws, stock) {
+    const alerts = [];
+    const articles = [];
+    for (const item of stock) {
+      const balance = pretty(item.balance)+' '+item.unit;
+      if (item.low) {
+        const description = item.balance < 0 ? 'Faltam '+pretty(-item.balance)+' '+item.unit
+          : 'Saldo de '+balance+', no limite de reposição';
+        alerts.push(node('p',item.name+' · '+description+'.','stock-alert'));
+      }
+      if (item.agingAmount > 0) alerts.push(node('p',item.name+' · '+pretty(item.agingAmount)+' '+item.unit+
+        ' no estoque há '+item.ageLimit+' dias ou mais. Entrada mais antiga há '+item.age+' dias.','stock-alert'));
+      const card = node('article',undefined,'card record');
+      const details = node('div');
+      const actions = node('div',undefined,'actions row');
+      details.append(node('h3',item.name),node('p','Saldo: '+balance,'hint'),
+        node('p','Alerta em '+pretty(item.minimum)+' '+item.unit+' · Estoque antigo após '+item.ageLimit+' dias','hint'));
+      actions.append(button('Registrar entrada',()=>openReceipt(item)),button('Editar material',()=>openMaterial(item)));
+      card.append(details,actions);
+      articles.push(card);
+    }
+    $('stock-alerts').replaceChildren(...(alerts.length ? alerts : [node('p','Nenhum alerta de estoque.','hint')]));
+    $('stock-list').replaceChildren(...(articles.length ? articles :
+      [node('p','Cadastre um material e registre a primeira entrada.','hint')]));
+    const byId = new Map(stock.map(item=>[item.id,item]));
+    const receipts = [...ws.receipts].sort((a,b)=>b.date.localeCompare(a.date) || b.updated-a.updated).slice(0,12)
+      .map(receipt=>{
+        const item = byId.get(receipt.materialId);
+        return node('p',[showDate(receipt.date),item?.name ?? 'Material',pretty(receipt.amount)+' '+(item?.unit ?? '')].join(' · '),'card');
+      });
+    $('receipts-list').replaceChildren(...(receipts.length ? receipts : [node('p','Nenhuma entrada registrada.','hint')]));
+  }
+
+  function render() {
+    const workspace = getWorkspace();
+    const stock = inventory(workspace);
+    renderAgenda(workspace,stock);
+    renderStock(workspace,stock);
+  }
+
+  return {render,newOrder};
+}

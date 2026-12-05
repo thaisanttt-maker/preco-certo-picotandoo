@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#542438">
+  <meta name="apple-mobile-web-app-title" content="Preço Certo">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="icon" href="icon.png">
+  <title>Preço Certo · Picotandoo</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="bar">
+  <div class="frame mast">
+    <a class="brand" href="#orcamento"><span class="mark" aria-hidden="true">✿</span><span>Preço Certo<small>PICOTANDOO</small></span></a>
+    <nav aria-label="Menu principal">
+      <a href="#orcamento">Orçamento</a><a href="#agenda">Agenda</a><a href="#estoque">Estoque</a><a href="#fichas">Fichas</a><a href="#historico">Histórico</a><a href="#dados">Meus dados</a>
+    </nav>
+  </div>
+</header>
+<main class="frame">
+  <section id="orcamento" class="view">
+    <header class="hero"><h1>Novo orçamento</h1><p>Calcule seus custos e saia com o preço pronto para enviar.</p></header>
+    <div class="layout">
+      <form class="stack" id="calculator" novalidate autocomplete="off">
+        <section class="card">
+          <h2>Detalhes do pedido</h2>
+          <div class="fields">
+            <label class="wide">Produto<input name="name" maxlength="100" required></label>
+            <label>Quantidade<input name="quantity" inputmode="numeric"></label>
+            <label>Tipo de produção<select name="unit"><option value="sheet">Em folha A4</option><option value="piece">Por unidade ou kit</option></select></label>
+          </div>
+        </section>
+        <section class="card" id="sheet">
+          <h2>Aproveitamento da folha A4</h2>
+          <div class="fields">
+            <label>Marcas de registro<select name="registration"><option value="yes">Com marcas</option><option value="no">Sem marcas</option></select></label>
+            <label>Rendimento<select name="method"><option value="confirmed">Confirmado no corte</option><option value="estimate">Estimar pela área útil</option></select></label>
+            <label id="yield" class="wide">Peças por folha<input name="yield" inputmode="numeric" placeholder="Ex. 8"></label>
+            <div id="dimensions" class="fields wide" hidden>
+              <label>Largura da peça (cm)<input name="width" inputmode="decimal"></label>
+              <label>Altura da peça (cm)<input name="height" inputmode="decimal"></label>
+              <label>Largura útil da A4 (cm)<input name="usableWidth" inputmode="decimal" placeholder="Até 21"></label>
+              <label>Altura útil da A4 (cm)<input name="usableHeight" inputmode="decimal" placeholder="Até 29,7"></label>
+              <label>Espaço entre peças (cm)<input name="gap" inputmode="decimal"></label>
+              <p class="hint wide" id="area-note"></p>
+            </div>
+          </div>
+        </section>
+        <section class="card">
+          <h2>Custos de produção</h2>
+          <div class="fields">
+            <label data-sheet>Custo da folha (R$)<input name="paper" inputmode="decimal"></label>
+            <label data-sheet>Impressão por folha (R$)<input name="print" inputmode="decimal"></label>
+            <label>Material por peça ou kit (R$)<input name="pieceCost" inputmode="decimal"></label>
+            <label>Extras do pedido (R$)<input name="extras" inputmode="decimal"></label>
+            <label>Tempo do pedido (min)<input name="minutes" inputmode="decimal"></label>
+            <label>Valor da sua hora (R$)<input name="hour" inputmode="decimal"></label>
+          </div>
+        </section>
+        <section class="card">
+          <h2>Canal e margem</h2>
+          <div class="fields">
+            <label>Canal de venda<select name="channel"><option value="direct">Venda direta</option><option value="market">Shopee</option></select></label>
+            <label>Margem sobre a venda (%)<input name="margin" inputmode="decimal"></label>
+            <label data-market>Taxa percentual (%)<input name="rate" inputmode="decimal" placeholder="Informe a taxa"></label>
+            <label data-market>Taxa fixa total do pedido (R$)<input name="fixedFee" inputmode="decimal" placeholder="Informe a taxa"></label>
+          </div>
+        </section>
+        <section class="card" id="client-details">
+          <h2>Dados para a ficha da cliente</h2>
+          <div class="fields">
+            <label class="wide">Nome da cliente<input name="customer" maxlength="100" autocomplete="off"></label>
+            <label>Data do pedido<input name="orderDate" type="date"></label>
+            <label>Data de entrega<input name="dueDate" type="date"></label>
+            <label>Pagamento<select name="payment"></select></label>
+            <label>Forma de pagamento <span class="hint">(opcional)</span><input name="paymentMethod" maxlength="60" placeholder="Ex. Pix"></label>
+          </div>
+        </section>
+        <button class="button light" type="button" id="save-template">Salvar ficha do produto</button>
+      </form>
+      <aside>
+        <section class="summary" aria-label="Resumo do orçamento">
+          <h2>Resumo do orçamento</h2>
+          <span class="caption">Preço sugerido do pedido</span>
+          <strong id="total" class="total">—</strong>
+          <span id="unit-price" class="caption"></span>
+          <dl id="breakdown"></dl>
+          <p id="calculation-note" class="summary-note"></p>
+          <div class="actions">
+            <button class="button primary" type="button" id="copy">Copiar para WhatsApp</button>
+            <button class="button outline" type="button" id="quote-print">Ficha da cliente · imprimir / PDF</button>
+            <button class="button outline" type="button" id="save-quote">Salvar no histórico</button>
+            <button class="button outline" type="button" id="quote-order">Lançar como pedido</button>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </section>
+  <section id="agenda" class="view" hidden>
+    <header class="hero"><h1>Agenda de pedidos</h1><p>Acompanhe os prazos e mova cada pedido pelo quadro.</p></header>
+    <div class="card agenda-tools">
+      <label>Mês dos pedidos<input id="agenda-month" type="month"></label>
+      <button class="button light" type="button" id="current-month">Mês atual</button>
+      <button class="button light" type="button" id="new-order">Novo pedido</button>
+    </div>
+    <p id="agenda-alert" class="stock-alert" hidden></p>
+    <div id="kanban" class="board" aria-label="Quadro Kanban"></div>
+    <details class="card canceled-orders"><summary>Pedidos cancelados <span id="canceled-count"></span></summary><div id="canceled-list" class="stack"></div></details>
+    <section class="card ranking">
+      <h2>Produtos mais pedidos no mês</h2>
+      <p class="hint">Contagem pela data do pedido e por produto. Pedidos cancelados ficam fora do ranking.</p>
+      <div id="ranking"></div>
+    </section>
+  </section>
+  <section id="estoque" class="view" hidden>
+    <header class="hero"><h1>Estoque</h1><p>Acompanhe o saldo, registre compras e encontre materiais parados.</p></header>
+    <button class="button light" id="new-material" type="button">Novo material</button>
+    <h2 class="stock-heading">Alertas de estoque</h2>
+    <div class="stack" id="stock-alerts"></div>
+    <h2 class="stock-heading">Materiais cadastrados</h2>
+    <div class="stack" id="stock-list"></div>
+    <h2 class="stock-heading">Entradas recentes</h2>
+    <div class="stack" id="receipts-list"></div>
+  </section>
+  <section id="fichas" class="view" hidden>
+    <header class="hero"><h1>Fichas de produtos</h1><p>Reaproveite materiais, medidas e rendimentos em novos pedidos.</p></header>
+    <div class="stack" id="templates"></div>
+  </section>
+  <section id="historico" class="view" hidden>
+    <header class="hero"><h1>Histórico de orçamentos</h1><p>Consulte valores salvos e reabra um pedido para ajustar a quantidade.</p></header>
+    <div class="stack" id="history"></div>
+  </section>
+  <section id="dados" class="view" hidden>
+    <header class="hero"><h1>Meus dados</h1><p>Leve suas fichas e orçamentos para outro dispositivo.</p></header>
+    <div class="card narrow">
+      <h2>Sincronizar dispositivos</h2>
+      <p class="hint" id="cloud-description">Verificando a sincronização…</p>
+      <div class="actions row"><button class="button light" id="sync-cloud">Sincronizar agora</button></div>
+      <label class="key-label">Chave de sincronização<input id="cloud-key" type="password" spellcheck="false" autocomplete="off" placeholder="Cole a mesma chave nos dois dispositivos"></label>
+      <div class="actions row"><button class="button light" id="connect-cloud">Conectar com a chave</button><button class="button light" id="copy-key">Copiar chave</button><button class="button light" id="disconnect-cloud">Desconectar</button></div>
+    </div>
+    <div class="card narrow backup">
+      <h2>Cópia de segurança</h2>
+      <p class="hint">Exporte suas fichas, orçamentos, pedidos e dados de estoque ou importe uma cópia anterior.</p>
+      <div class="actions row"><button class="button light" id="export">Exportar dados</button><label class="button light import">Importar dados<input id="import" type="file" accept=".json,application/json"></label></div>
+    </div>
+  </section>
+</main>
+<dialog id="order-dialog">
+  <form id="order-form">
+    <h2 id="order-title">Novo pedido</h2>
+    <div class="fields">
+      <label>Produto<input name="product" list="order-products" maxlength="100" required></label><datalist id="order-products"></datalist>
+      <label>Cliente<input name="customer" maxlength="100"></label>
+      <label>Quantidade<input name="quantity" type="number" min="1" max="100000" required></label>
+      <label>Valor total (R$)<input name="total" inputmode="decimal"></label>
+      <label>Data do pedido<input name="orderDate" type="date" required></label>
+      <label>Prazo combinado<input name="dueDate" type="date"></label>
+      <label>Status do pedido<select name="status"></select></label>
+      <label>Pagamento<select name="payment"></select></label>
+      <label class="wide">Forma de pagamento <span class="hint">(opcional)</span><input name="paymentMethod" maxlength="60" placeholder="Ex. Pix"></label>
+      <label class="wide">Observações<textarea name="notes" maxlength="800" rows="2"></textarea></label>
+    </div>
+    <h3>Materiais do pedido</h3>
+    <p id="order-material-hint" class="hint">O saldo é atualizado ao salvar o pedido.</p>
+    <p id="recipe-ready" class="hint" hidden></p>
+    <div id="order-rules" class="stack"></div>
+    <div class="actions row">
+      <button type="button" class="button light" id="add-rule">Adicionar material</button>
+      <button type="button" class="button light" id="load-recipe" hidden>Carregar materiais do produto</button>
+    </div>
+    <label class="inline-check"><input type="checkbox" name="reuse"> Guardar este consumo para os próximos pedidos deste produto</label>
+    <p class="form-error" id="order-error" role="alert" hidden></p>
+    <div class="actions row">
+      <button type="submit" class="button primary">Salvar pedido</button>
+      <button type="button" class="button light" data-close="order-dialog">Fechar</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="material-dialog">
+  <form id="material-form">
+    <h2 id="material-title">Novo material</h2>
+    <div class="fields">
+      <label>Nome do material<input name="name" maxlength="100" required></label>
+      <label>Unidade de controle<input name="unit" maxlength="25" placeholder="Ex. folhas, peças, metros" required></label>
+      <label>Alerta de saldo em<input name="minimum" inputmode="decimal" required></label>
+      <label>Alerta de estoque antigo após (dias)<input name="ageLimit" type="number" min="1" max="3650" required></label>
+    </div>
+    <p class="hint">Na unidade de controle, escreva “folhas”, “peças” ou “metros”. Depois de salvar, use Registrar entrada para informar a quantidade e a data da compra. Se você não souber a data, use a data do cadastro.</p>
+    <p class="form-error" id="material-error" role="alert" hidden></p>
+    <div class="actions row">
+      <button type="submit" class="button primary">Salvar material</button>
+      <button type="button" class="button light" data-close="material-dialog">Fechar</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="receipt-dialog">
+  <form id="receipt-form">
+    <h2>Registrar entrada</h2>
+    <p class="hint" id="receipt-material"></p>
+    <div class="fields">
+      <label>Quantidade recebida<input name="amount" inputmode="decimal" required></label>
+      <label>Data da entrada<input name="date" type="date" required></label>
+    </div>
+    <p class="form-error" id="receipt-error" role="alert" hidden></p>
+    <div class="actions row">
+      <button type="submit" class="button primary">Salvar entrada</button>
+      <button type="button" class="button light" data-close="receipt-dialog">Fechar</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="client-preview" aria-labelledby="client-preview-heading">
+  <h2 id="client-preview-heading">Prévia da ficha</h2>
+  <p class="hint">Escolha uma impressora ou a opção de salvar como PDF na tela de impressão.</p>
+  <div id="client-preview-content"></div>
+  <form method="dialog" class="actions row">
+    <button class="button primary" type="button" id="print-client">Imprimir / salvar em PDF</button>
+    <button class="button light">Fechar</button>
+  </form>
+</dialog>
+<div id="client-print" aria-hidden="true"></div>
+<div id="notice" class="toast" role="status" hidden></div>
+<dialog id="copy-dialog"><form method="dialog"><h2>Copie o texto do orçamento</h2><textarea id="manual-copy" readonly aria-label="Texto para WhatsApp"></textarea><button class="button light">Fechar</button></form></dialog>
+</body>
+</html>

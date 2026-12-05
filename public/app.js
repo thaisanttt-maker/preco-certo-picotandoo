@@ -1,0 +1,370 @@
+import {quote} from './pricing.js';
+import {defaults, mergeData, validData} from './data.js';
+import {setupOperations} from './agenda.js';
+import {localDay, validClient} from './operations.js';
+import {previewClientDocument, setupPaymentSelect} from './client-document.js';
+
+const $ = id => document.getElementById(id);
+const form = $('calculator');
+const currency = new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
+const date = new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeZone:'America/Bahia'});
+const money = value => currency.format(value);
+const dataKey = 'picotandoo.pricing.v1';
+const cloudKey = 'picotandoo.sync.v1';
+const empty = mergeData();
+let workspace = empty;
+let key = '';
+let cloudAvailable = false;
+let saving = false;
+let syncAgain = false;
+let pendingSync;
+let activeTemplate;
+let toastTimer;
+let toast;
+
+try {
+  const saved = JSON.parse(localStorage.getItem(dataKey));
+  if (validData(saved)) workspace = mergeData(saved);
+  key = localStorage.getItem(cloudKey) ?? '';
+} catch {
+  toast = 'Não foi possível abrir os dados salvos neste navegador.';
+}
+
+function notify(message) {
+  $('notice').textContent = message;
+  $('notice').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('notice').hidden = true; }, 4300);
+}
+
+function persist() {
+  try {
+    localStorage.setItem(dataKey,JSON.stringify(workspace));
+  } catch {
+    return false;
+  }
+  return true;
+}
+
+function getForm() {
+  return Object.fromEntries(Object.keys(defaults).map(field => [field, form.elements[field].value.trim()]));
+}
+
+function loadForm(values) {
+  for (const field of Object.keys(defaults)) form.elements[field].value = values[field] ?? defaults[field];
+  renderQuote();
+}
+
+function getClient() {
+  return Object.fromEntries(['customer','orderDate','dueDate','payment','paymentMethod'].map(
+    name => [name,form.elements[name].value.trim()]
+  ));
+}
+
+function loadClient(values = {}) {
+  const initial = {customer:'',orderDate:localDay(),dueDate:'',payment:'pending',paymentMethod:'',...values};
+  for (const [name,value] of Object.entries(initial)) {
+    if (value !== undefined && form.elements[name]) form.elements[name].value = value;
+  }
+}
+
+function addMetric(label, value) {
+  const row = document.createElement('div');
+  row.className = 'metric';
+  const title = document.createElement('dt');
+  const valueNode = document.createElement('dd');
+  title.textContent = label;
+  valueNode.textContent = value;
+  row.append(title,valueNode);
+  $('breakdown').append(row);
+}
+
+function renderQuote() {
+  const data = getForm();
+  const sheet = data.unit === 'sheet';
+  const estimate = data.method === 'estimate';
+  const market = data.channel === 'market';
+  $('sheet').hidden = !sheet;
+  $('yield').hidden = estimate;
+  $('dimensions').hidden = !estimate;
+  for (const element of document.querySelectorAll('[data-sheet]')) element.hidden = !sheet;
+  for (const element of document.querySelectorAll('[data-market]')) element.hidden = !market;
+  $('area-note').textContent = data.registration === 'yes'
+    ? 'Informe a área livre que você mediu no Silhouette Studio, descontando margens e zonas das marcas de registro.'
+    : 'Use a área realmente disponível para impressão e corte, descontando as margens.';
+  const result = quote(data);
+  const missingRates = market && (!data.rate || !data.fixedFee);
+  const missingLaborRate = Number(data.minutes.replace(',','.')) > 0 && !data.hour;
+  const notes = [...result.errors];
+  if (missingRates) notes.push('Informe as duas taxas da Shopee. Digite zero quando uma taxa não se aplicar.');
+  if (missingLaborRate) notes.push('Informe o valor da sua hora de produção.');
+  const ready = !notes.length;
+  $('breakdown').replaceChildren();
+  $('total').textContent = ready ? money(result.total) : '—';
+  $('unit-price').textContent = ready ? money(result.unitPrice) + ' por unidade' : '';
+  $('copy').disabled = !ready;
+  $('save-quote').disabled = !ready;
+  $('quote-print').disabled = !ready;
+  if (!ready) {
+    $('calculation-note').textContent = notes.join(' ');
+    return;
+  }
+  if (sheet) {
+    addMetric(estimate ? 'Peças por folha (estimativa)' : 'Peças por folha', result.yieldPerSheet);
+    addMetric('Folhas A4 necessárias', result.sheets);
+  }
+  addMetric('Materiais e impressão',money(result.material));
+  addMetric('Mão de obra',money(result.labor));
+  addMetric('Custo de produção',money(result.cost));
+  if (market) addMetric('Taxas do canal',money(result.fees));
+  addMetric('Lucro estimado',money(result.profit));
+  $('calculation-note').textContent = estimate ? 'Estimativa em grade retangular. Confira o encaixe e as marcas no Silhouette Studio antes de fechar o pedido.' : '';
+}
+
+function openView() {
+  const routes = ['orcamento','agenda','estoque','fichas','historico','dados'];
+  const active = routes.includes(location.hash.slice(1)) ? location.hash.slice(1) : routes[0];
+  for (const id of routes) $(id).hidden = id !== active;
+  for (const link of document.querySelectorAll('nav a')) {
+    if (link.hash === '#' + active) link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
+  }
+  if (active === 'fichas' || active === 'historico') renderLists();
+  if (active === 'agenda' || active === 'estoque') operations.render();
+  window.scrollTo(0,0);
+}
+
+function buildRecord(record, isTemplate) {
+  const wrapper = document.createElement('article');
+  wrapper.className = 'card record';
+  const details = document.createElement('div');
+  const heading = document.createElement('h2');
+  const description = document.createElement('p');
+  const button = document.createElement('button');
+  heading.textContent = record.form.name;
+  description.className = 'hint';
+  if (isTemplate) {
+    const {unit, registration, method, yield: pieces} = record.form;
+    description.textContent = unit === 'piece' ? 'Por unidade ou kit' :
+      ['A4', registration === 'yes' ? 'com marcas' : 'sem marcas',
+        method === 'estimate' ? 'rendimento estimado' : pieces + ' peças por folha'].join(' · ');
+  } else {
+    const result = quote(record.form);
+    description.textContent = [date.format(record.updated),record.form.quantity + ' un.', money(result.total)].join(' · ');
+  }
+  button.className = 'button light';
+  button.textContent = isTemplate ? 'Usar ficha' : 'Reabrir orçamento';
+  button.addEventListener('click', () => {
+    activeTemplate = isTemplate ? record.id : undefined;
+    $('save-template').textContent = isTemplate ? 'Atualizar ficha do produto' : 'Salvar ficha do produto';
+    loadForm(record.form);
+    loadClient(isTemplate ? undefined : record.client ?? {payment:'unknown'});
+    location.hash = 'orcamento';
+    openView();
+  });
+  details.append(heading,description);
+  wrapper.append(details,button);
+  return wrapper;
+}
+
+function renderLists() {
+  for (const [element, records, isTemplate, emptyText] of [
+    [$('templates'),workspace.templates,true,'As fichas que você salvar aparecem aqui.'],
+    [$('history'),workspace.history,false,'Seus orçamentos salvos aparecem aqui.']
+  ]) {
+    element.replaceChildren(...records.map(record => buildRecord(record,isTemplate)));
+    if (records.length) continue;
+    const message = document.createElement('p');
+    message.className = 'card hint';
+    message.textContent = emptyText;
+    element.append(message);
+  }
+}
+
+function queueSync() {
+  if (!key || !cloudAvailable) return;
+  clearTimeout(pendingSync);
+  pendingSync = setTimeout(() => sync(),350);
+}
+
+function saveRecord(type, id) {
+  const record = {id,updated:Date.now(),form:getForm()};
+  if (type === 'history') {
+    const client = getClient();
+    if (!validClient(client)) return notify('Confira a data do pedido e os dados da ficha.');
+    record.client = client;
+  }
+  workspace = mergeData(workspace,{...empty,[type]:[record]});
+  const persisted = persist();
+  notify(persisted ? (type === 'templates' ? 'Ficha salva.' : 'Orçamento salvo no histórico.') :
+    'O navegador não conseguiu salvar. Exporte seus dados para guardá-los.');
+  queueSync();
+}
+
+async function sync(announce = false) {
+  if (!key || !cloudAvailable) return false;
+  if (saving) { syncAgain = true; return false; }
+  saving = true;
+  const syncingKey = key;
+  $('cloud-description').textContent = 'Sincronizando…';
+  try {
+    const response = await fetch('/api/sync',{
+      method:'POST',
+      headers:{'Content-Type':'application/json',Authorization:'Bearer ' + syncingKey},
+      body:JSON.stringify(workspace)
+    });
+    if (key !== syncingKey) return false;
+    if (response.status === 401) {
+      key = '';
+      try { localStorage.removeItem(cloudKey); } catch {}
+      updateCloud('Chave incorreta. Confira o arquivo com a sua chave.');
+      return false;
+    }
+    if (!response.ok) throw new Error('Falha de sincronização');
+    const remote = await response.json();
+    if (!validData(remote)) throw new Error('Dados inválidos');
+    if (key !== syncingKey) return false;
+    workspace = mergeData(remote,workspace);
+    const persisted = persist();
+    renderLists();
+    operations.render();
+    updateCloud(persisted ? 'Dados sincronizados. Use a mesma chave no outro dispositivo.' :
+      'Dados sincronizados. O navegador falhou ao salvar a cópia local.');
+    if (announce) notify('Dados sincronizados.');
+    return true;
+  } catch {
+    if (key === syncingKey) updateCloud('A sincronização falhou. Os dados continuam neste dispositivo.');
+    return false;
+  } finally {
+    saving = false;
+    if (syncAgain) { syncAgain = false; queueSync(); }
+  }
+}
+
+function updateCloud(message) {
+  $('cloud-description').textContent = message;
+  $('connect-cloud').disabled = !cloudAvailable || Boolean(key);
+  $('cloud-key').disabled = !cloudAvailable || Boolean(key);
+  for (const id of ['sync-cloud','copy-key','disconnect-cloud']) $(id).disabled = !key;
+}
+
+async function checkCloud() {
+  try { cloudAvailable = (await fetch('/api/sync',{method:'HEAD',cache:'no-store'})).status === 204; }
+  catch { cloudAvailable = false; }
+  updateCloud(cloudAvailable ? 'Conecte com a sua chave para sincronizar fichas e orçamentos.' :
+    'Sincronização indisponível. Use a cópia de segurança para transferir seus dados.');
+  if (key && cloudAvailable) sync();
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch { return false; }
+}
+
+$('save-template').addEventListener('click', () => {
+  const data = getForm();
+  const errors = quote({...data,quantity:'1'}).errors;
+  if (errors.length) return notify(errors[0]);
+  activeTemplate ??= crypto.randomUUID();
+  saveRecord('templates',activeTemplate);
+  $('save-template').textContent = 'Atualizar ficha do produto';
+});
+$('save-quote').addEventListener('click', () => saveRecord('history',crypto.randomUUID()));
+$('copy').addEventListener('click', async () => {
+  const data = getForm();
+  const result = quote(data);
+  const text = ['Olá! Segue o orçamento da Picotandoo.','',
+    data.name,'Quantidade: '+data.quantity+' un.','Valor unitário: '+money(result.unitPrice),
+    'Total: '+money(result.total),...(result.estimate ? ['', 'Valor sujeito à confirmação do aproveitamento da folha.'] : [])
+  ].join('\n');
+  if (await copyText(text)) return notify('Orçamento copiado. Cole na conversa do WhatsApp.');
+  $('manual-copy').value = text;
+  $('copy-dialog').showModal();
+  $('manual-copy').select();
+});
+$('connect-cloud').addEventListener('click', async () => {
+  const input = $('cloud-key').value.trim();
+  if (!/^[\w-]{43}$/.test(input)) return notify('Cole a chave completa.');
+  key = input;
+  $('cloud-key').value = '';
+  if (await sync(true)) {
+    try { localStorage.setItem(cloudKey,key); } catch {}
+  } else if (key === input) {
+    key = '';
+    updateCloud('A conexão falhou. Tente novamente com a sua chave.');
+  }
+});
+$('sync-cloud').addEventListener('click', () => sync(true));
+$('copy-key').addEventListener('click',async () => {
+  if (key && await copyText(key)) notify('Chave copiada.');
+  else notify('Use o arquivo com sua chave para conectar outro dispositivo.');
+});
+$('disconnect-cloud').addEventListener('click', () => {
+  key = '';
+  try { localStorage.removeItem(cloudKey); } catch {}
+  updateCloud('Dispositivo desconectado. Os dados salvos continuam disponíveis aqui.');
+});
+$('export').addEventListener('click', () => {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(workspace,null,2)],{type:'application/json'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'Picotandoo_Dados.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url),1000);
+});
+$('import').addEventListener('change', async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  try {
+    if (file.size > 2_000_000) throw new Error('Arquivo muito grande');
+    const data = JSON.parse(await file.text());
+    if (!validData(data)) throw new Error('Formato inválido');
+    workspace = mergeData(workspace,data);
+    const persisted = persist();
+    operations.render();
+    notify(persisted ? 'Dados importados.' : 'Dados abertos. O navegador falhou ao salvar a cópia local.');
+    queueSync();
+  } catch { notify('Escolha uma cópia JSON válida exportada pelo Preço Certo.'); }
+  event.target.value = '';
+});
+form.addEventListener('input',renderQuote);
+form.addEventListener('submit',event => event.preventDefault());
+window.addEventListener('hashchange',openView);
+window.addEventListener('online',checkCloud);
+window.addEventListener('focus',() => { if (key) sync(); });
+const operations = setupOperations(() => workspace, (patch) => {
+  workspace = mergeData(workspace,{...empty,...patch});
+  const saved = persist();
+  queueSync();
+  return saved;
+}, notify);
+setupPaymentSelect(form.elements.payment);
+$('quote-print').addEventListener('click', () => {
+  const client = getClient();
+  if (!client.customer) {
+    notify('Preencha o nome da cliente para gerar a ficha.');
+    form.elements.customer.focus();
+    return;
+  }
+  if (!validClient(client)) {
+    notify('Confira a data do pedido e os dados da ficha.');
+    form.elements.orderDate.focus();
+    return;
+  }
+  const data = getForm();
+  const result = quote(data);
+  previewClientDocument({...client,product:data.name,quantity:Number(data.quantity.replace(',','.')),
+    total:result.total,unitPrice:result.unitPrice,estimate:result.estimate},'Orçamento');
+});
+$('quote-order').addEventListener('click', () => {
+  const data = getForm();
+  const result = quote(data);
+  location.hash = 'agenda';
+  openView();
+  operations.newOrder({...getClient(),product:data.name,quantity:data.quantity,total:$('copy').disabled ? '' : result.total});
+});
+loadForm(defaults);
+loadClient();
+openView();
+checkCloud();
+if (toast) notify(toast);
