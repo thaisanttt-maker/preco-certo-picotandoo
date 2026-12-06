@@ -66,11 +66,12 @@
           </div>
         </section>
         <section class="card" id="sheet">
-          <h2>Aproveitamento da folha A4</h2>
+          <h2>Rendimento do produto em folha A4</h2>
           <div class="fields">
             <label>Marcas de registro<select name="registration"><option value="yes">Com marcas</option><option value="no">Sem marcas</option></select></label>
             <label>Rendimento<select name="method"><option value="confirmed">Confirmado no corte</option><option value="estimate">Estimar pela área útil</option></select></label>
-            <label id="yield" class="wide">Peças por folha<input name="yield" inputmode="numeric" placeholder="Ex. 8"></label>
+            <label id="yield" class="wide">Quantidade por folha A4 — peças ou artes<input name="yield" inputmode="numeric" placeholder="Ex. 9 adesivos ou 2 artes de caneca"></label>
+            <p class="hint wide">Este rendimento fica salvo na ficha do produto. Para canecas, informe quantas artes imprime por folha e inclua o custo de cada caneca em Material por peça ou kit.</p>
             <div id="dimensions" class="fields wide" hidden>
               <label>Largura da peça (cm)<input name="width" inputmode="decimal"></label>
               <label>Altura da peça (cm)<input name="height" inputmode="decimal"></label>
@@ -205,7 +206,7 @@
     <div id="supplies-list" class="stack"></div>
   </section>
   <section id="fichas" class="view" hidden>
-    <header class="hero"><h1>Fichas de produtos</h1><p>Reaproveite materiais, medidas e rendimentos em novos pedidos.</p></header>
+    <header class="hero"><h1>Fichas de produtos</h1><p>Cadastre o custo e o rendimento de cada produto para reutilizar nos próximos pedidos.</p><button class="button light new-quote" id="new-product" type="button">Cadastrar produto</button></header>
     <div class="stack" id="templates"></div>
   </section>
   <section id="historico" class="view" hidden>

@@ -247,7 +247,7 @@ function applyRememberedProduct() {
  }
  $('product-memory-note').hidden=!layout&&!template;
  $('product-memory-note').textContent=layout ?
-   'Rendimento confirmado salvo: '+layout.yield+' peças por folha A4.' : template ? 'Ficha cadastrada carregada para este produto.' : '';
+   'Rendimento confirmado salvo: '+layout.yield+' peças ou artes por folha A4.' : template ? 'Ficha cadastrada carregada para este produto.' : '';
  renderQuote();
 }
 
@@ -506,6 +506,17 @@ function newQuote() {
   refreshNewQuoteCosts();
 }
 $('new-quote').addEventListener('click',newQuote);
+$('new-product').addEventListener('click',()=>{
+  newQuote();
+  form.elements.name.value='';
+  form.elements.yield.value='';
+  form.elements.unit.value='sheet';
+  renderQuote();
+  location.hash='orcamento';
+  openView();
+  form.elements.name.focus();
+  notify('Preencha o produto, o rendimento da folha e os custos. Depois toque em Salvar ficha do produto.');
+});
 $('apply-cost-settings').addEventListener('click',()=>{
   const values = productionEditor.readCostSettings();
   for (const key of ['hour','print']) {
