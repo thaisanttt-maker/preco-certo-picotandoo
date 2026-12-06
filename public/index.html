@@ -16,7 +16,7 @@
   <div class="frame mast">
     <a class="brand" href="#orcamento"><span class="mark" aria-hidden="true">✿</span><span>Preço Certo<small>PICOTANDOO</small></span></a>
     <nav aria-label="Menu principal">
-      <a href="#orcamento">Orçamento</a><a href="#agenda">Agenda</a><a href="#estoque">Estoque</a><a href="#fichas">Fichas</a><a href="#historico">Histórico</a><a href="#dados">Meus dados</a>
+      <a href="#orcamento">Orçamento</a><a href="#agenda">Agenda</a><a href="#estoque">Estoque</a><a href="#insumos">Meus insumos</a><a href="#fichas">Fichas</a><a href="#historico">Histórico</a><a href="#dados">Meus dados</a>
     </nav>
   </div>
 </header>
@@ -51,6 +51,10 @@
         </section>
         <section class="card">
           <h2>Custos de produção</h2>
+          <div class="production-controls">
+            <label class="inline-check"><input type="checkbox" id="auto-materials"> Calcular material por peça ou kit</label>
+            <label class="inline-check"><input type="checkbox" id="auto-time"> Calcular tempo por etapa</label>
+          </div>
           <div class="fields">
             <label data-sheet>Custo da folha (R$)<input name="paper" inputmode="decimal"></label>
             <label data-sheet>Impressão por folha (R$)<input name="print" inputmode="decimal"></label>
@@ -59,12 +63,27 @@
             <label>Tempo do pedido (min)<input name="minutes" inputmode="decimal"></label>
             <label>Valor da sua hora (R$)<input name="hour" inputmode="decimal"></label>
           </div>
+          <section id="material-calculator" class="production-panel" hidden>
+            <h3>Insumos do pedido</h3>
+            <p class="hint">A calculadora substitui os valores manuais de material e impressão. Adicione a impressão na linha do papel ou vinil correspondente.</p>
+            <label class="calculator-quantity">Quantidade de peças ou kits do pedido<input id="materials-quantity" inputmode="numeric"></label>
+            <div id="production-materials" class="stack"></div>
+            <button id="add-production-material" class="button light" type="button">Adicionar insumo</button>
+          </section>
+          <section id="time-calculator" class="production-panel" hidden>
+            <h3>Etapas de produção</h3>
+            <p class="hint">Para calcular por unidade ou kit, o app usa a quantidade vendida. Para calcular por folha, escolha o insumo que serve de referência.</p>
+            <div id="production-steps" class="stack"></div>
+            <button id="add-production-step" class="button light" type="button">Adicionar etapa</button>
+          </section>
         </section>
         <section class="card">
-          <h2>Canal e margem</h2>
+          <h2>Canal e formação do preço</h2>
           <div class="fields">
             <label>Canal de venda<select name="channel"><option value="direct">Venda direta</option><option value="market">Shopee</option></select></label>
-            <label>Margem sobre a venda (%)<input name="margin" inputmode="decimal"></label>
+            <label>Método de precificação<select id="pricing-method"><option value="margin">Margem sobre a venda</option><option value="markup">Acréscimo sobre o custo</option></select></label>
+            <label><span id="pricing-percent-label">Margem sobre a venda (%)</span><input name="margin" inputmode="decimal"></label>
+            <p class="hint" id="pricing-method-hint">A margem é a parcela do preço de venda que sobra após os custos e taxas informados.</p>
             <label data-market>Taxa percentual (%)<input name="rate" inputmode="decimal" placeholder="Informe a taxa"></label>
             <label data-market>Taxa fixa total do pedido (R$)<input name="fixedFee" inputmode="decimal" placeholder="Informe a taxa"></label>
           </div>
@@ -125,6 +144,11 @@
     <h2 class="stock-heading">Entradas recentes</h2>
     <div class="stack" id="receipts-list"></div>
   </section>
+  <section id="insumos" class="view" hidden>
+    <header class="hero"><h1>Meus insumos</h1><p>Cadastre seus preços de compra para usar nas próximas precificações.</p></header>
+    <button class="button light" type="button" id="new-supply">Cadastrar insumo</button>
+    <div id="supplies-list" class="stack"></div>
+  </section>
   <section id="fichas" class="view" hidden>
     <header class="hero"><h1>Fichas de produtos</h1><p>Reaproveite materiais, medidas e rendimentos em novos pedidos.</p></header>
     <div class="stack" id="templates"></div>
@@ -149,6 +173,26 @@
     </div>
   </section>
 </main>
+<dialog id="supply-dialog">
+  <form id="supply-form">
+    <h2 id="supply-title">Cadastrar insumo</h2>
+    <div class="fields">
+      <label>Nome do material<input name="name" maxlength="100" required></label>
+      <label>Categoria<input name="category" maxlength="100" placeholder="Ex. Papel, embalagem, sublimação" required></label>
+      <label>Valor de compra (R$)<input name="price" maxlength="32" inputmode="decimal" required></label>
+      <label>Quantidade adquirida<input name="size" maxlength="32" inputmode="decimal" required></label>
+      <label>Unidade de medida<select name="purchaseUnit"></select></label>
+      <label>Fornecedor<input name="supplier" maxlength="100"></label>
+      <label>Última atualização do preço<input name="priceDate" type="date" required></label>
+      <p class="hint" id="supply-unit-cost"></p>
+    </div>
+    <p class="form-error" id="supply-error" role="alert" hidden></p>
+    <div class="actions row">
+      <button type="submit" class="button primary">Salvar insumo</button>
+      <button type="button" class="button light" data-close="supply-dialog">Fechar</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="order-dialog">
   <form id="order-form">
     <h2 id="order-title">Novo pedido</h2>

@@ -128,3 +128,16 @@ dialog textarea{min-height:118px;margin-bottom:14px}
   #client-print .client-sheet-header,#client-print table,#client-print dl{break-inside:avoid}
   #client-print .client-sheet-header h2{font-size:29pt}
 }
+
+.production-controls{display:flex;flex-wrap:wrap;gap:0 20px;margin:0 0 14px}
+.production-controls .inline-check{margin:0;min-height:36px}
+.production-panel{border-top:1px solid var(--line);margin-top:18px;padding-top:12px;min-width:0}
+.production-panel h3{font-size:1rem;margin:0 0 6px}
+.production-panel .stack{margin:12px 0}
+.calculator-quantity{max-width:330px;margin:10px 0}
+.production-row{border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}
+.production-row .actions{margin-top:8px}
+.production-row h4{margin:0 0 9px}
+.production-result{margin:9px 0 0;color:var(--wine);font-size:.88rem;overflow-wrap:anywhere}
+#supplies-list{margin-top:15px}
+#supply-dialog{max-height:90vh;overflow:auto}

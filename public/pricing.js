@@ -1,7 +1,5 @@
-export function decimal(raw) {
-  const value = String(raw ?? '').trim();
-  return /^\d+(?:[.,]\d+)?$/.test(value) ? Number(value.replace(',', '.')) : NaN;
-}
+import {blankProduction,calculateProduction,decimal} from './production.js';
+export {decimal};
 
 export function estimateLayout({width, height, usableWidth, usableHeight, gap}) {
   if (![width, height, usableWidth, usableHeight].every(value => value > 0) ||
@@ -13,12 +11,16 @@ export function estimateLayout({width, height, usableWidth, usableHeight, gap}) 
   );
 }
 
-export function quote(data) {
+export function quote(data, production = blankProduction) {
   const errors = [];
   const number = key => decimal(data[key]);
   const quantity = number('quantity');
-  const sheetOrder = data.unit === 'sheet';
+  const automaticMaterials = production.materialsEnabled;
+  const automaticTime = production.timeEnabled;
+  const sheetOrder = data.unit === 'sheet' && !automaticMaterials;
   const marketplace = data.channel === 'market';
+  const markup = production.method === 'markup';
+  const exactOrder = automaticMaterials || automaticTime || markup;
   const estimate = sheetOrder && data.method === 'estimate';
   const yieldPerSheet = estimate ? estimateLayout(Object.fromEntries(
     ['width','height','usableWidth','usableHeight','gap'].map(key => [key, number(key)])
@@ -28,23 +30,36 @@ export function quote(data) {
   if (sheetOrder && (!Number.isInteger(yieldPerSheet) || yieldPerSheet < 1 || yieldPerSheet > 100000)) {
     errors.push(estimate ? 'Confira as medidas, o espaçamento e a área útil da A4.' : 'Informe quantas peças cabem na folha, conforme o teste de corte.');
   }
-  const costKeys = sheetOrder ? ['paper', 'print', 'pieceCost'] : ['pieceCost'];
-  costKeys.push('minutes', 'hour', 'extras', 'margin');
-  if (marketplace) costKeys.push('rate', 'fixedFee');
+  const costKeys = automaticMaterials ? [] : sheetOrder ? ['paper','print','pieceCost'] : ['pieceCost'];
+  costKeys.push('hour','extras','margin');
+  if (!automaticTime) costKeys.push('minutes');
+  if (marketplace) costKeys.push('rate','fixedFee');
   const values = Object.fromEntries(costKeys.map(key => [key, data[key] === '' ? 0 : number(key)]));
   if (costKeys.some(key => !Number.isFinite(values[key]) || values[key] > 1000000)) errors.push('Confira os custos, o tempo e as taxas. Use valores numéricos positivos ou zero.');
   const rate = marketplace ? values.rate : 0;
   const fixedFee = marketplace ? values.fixedFee : 0;
-  if (values.margin + rate >= 100) errors.push('A margem e a taxa percentual somadas precisam ficar abaixo de 100%.');
-  if (errors.length) return {errors, estimate};
-  const round = value => Math.round((value + Number.EPSILON) * 100) / 100;
+  if (rate >= 100 || (!markup && values.margin + rate >= 100)) {
+    errors.push(markup ? 'A taxa percentual precisa ficar abaixo de 100%.' : 'A margem e a taxa percentual somadas precisam ficar abaixo de 100%.');
+  }
   const sheets = sheetOrder ? Math.ceil(quantity / yieldPerSheet) : 0;
-  const material = round(sheets * ((values.paper || 0) + (values.print || 0)) + quantity * values.pieceCost);
-  const labor = round(values.minutes * values.hour / 60);
-  const cost = round(material + labor + values.extras);
-  if (cost <= 0) return {errors:['Informe pelo menos um custo de produção positivo.'], estimate};
-  const unitPrice = Math.ceil((cost + fixedFee) / quantity / (1 - (values.margin + rate) / 100) * 100 - 1e-8) / 100;
-  const total = round(unitPrice * quantity);
-  const fees = round(total * rate / 100 + fixedFee);
-  return {errors, estimate, sheets, yieldPerSheet, material, labor, cost, unitPrice, total, fees, profit: round(total - cost - fees)};
+  const breakdown = calculateProduction(production,quantity,sheets);
+  errors.push(...breakdown.errors);
+  if (errors.length) return {errors,estimate,breakdown};
+  const minutes = automaticTime ? breakdown.minutes : values.minutes;
+  if (minutes > 0 && !data.hour) return {errors:['Informe o valor da sua hora de produção.'],estimate,breakdown};
+  const material = automaticMaterials ? breakdown.material :
+    sheets * ((values.paper ?? 0) + (values.print ?? 0)) + quantity * values.pieceCost;
+  const labor = minutes * values.hour / 60;
+  const cost = material + labor + values.extras;
+  if (!(cost > 0)) return {errors:['Informe pelo menos um custo de produção positivo.'],estimate,breakdown};
+  const round = value => Math.round((value + Number.EPSILON) * 100) / 100;
+  const calculated = markup ? (cost * (1 + values.margin / 100) + fixedFee) / (1 - rate / 100) :
+    (cost + fixedFee) / (1 - (values.margin + rate) / 100);
+  const total = exactOrder ? round(calculated) :
+    round(Math.ceil(calculated / quantity * 100 - 1e-8) / 100 * quantity);
+  const unitPrice = total / quantity;
+  const approximateUnit = round(round(unitPrice) * quantity) !== total;
+  const fees = total * rate / 100 + fixedFee;
+  return {errors,estimate,breakdown,sheets,yieldPerSheet,material,labor,minutes,cost,unitPrice,approximateUnit,total,fees,
+    profit:total - cost - fees};
 }

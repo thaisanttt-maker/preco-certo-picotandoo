@@ -1,6 +1,8 @@
 import {quote} from './pricing.js';
 import {defaults, mergeData, validData} from './data.js';
 import {setupOperations} from './agenda.js';
+import {setupProductionEditor} from './production-editor.js';
+import {validProduction} from './production.js';
 import {localDay, validClient} from './operations.js';
 import {previewClientDocument, setupPaymentSelect} from './client-document.js';
 
@@ -47,11 +49,16 @@ function persist() {
 }
 
 function getForm() {
-  return Object.fromEntries(Object.keys(defaults).map(field => [field, form.elements[field].value.trim()]));
+  const data = Object.fromEntries(Object.keys(defaults).map(field => [field, form.elements[field].value.trim()]));
+  const manual = productionEditor.manualValues();
+  if ($('auto-materials').checked) data.pieceCost = manual.pieceCost.trim();
+  if ($('auto-time').checked) data.minutes = manual.minutes.trim();
+  return data;
 }
 
-function loadForm(values) {
+function loadForm(values,production) {
   for (const field of Object.keys(defaults)) form.elements[field].value = values[field] ?? defaults[field];
+  productionEditor.load(production);
   renderQuote();
 }
 
@@ -81,7 +88,8 @@ function addMetric(label, value) {
 
 function renderQuote() {
   const data = getForm();
-  const sheet = data.unit === 'sheet';
+  const production = productionEditor.read();
+  const sheet = data.unit === 'sheet' && !production.materialsEnabled;
   const estimate = data.method === 'estimate';
   const market = data.channel === 'market';
   $('sheet').hidden = !sheet;
@@ -92,16 +100,15 @@ function renderQuote() {
   $('area-note').textContent = data.registration === 'yes'
     ? 'Informe a área livre que você mediu no Silhouette Studio, descontando margens e zonas das marcas de registro.'
     : 'Use a área realmente disponível para impressão e corte, descontando as margens.';
-  const result = quote(data);
+  const result = quote(data,productionEditor.read());
   const missingRates = market && (!data.rate || !data.fixedFee);
-  const missingLaborRate = Number(data.minutes.replace(',','.')) > 0 && !data.hour;
   const notes = [...result.errors];
   if (missingRates) notes.push('Informe as duas taxas da Shopee. Digite zero quando uma taxa não se aplicar.');
-  if (missingLaborRate) notes.push('Informe o valor da sua hora de produção.');
+  productionEditor.reflect(result,production,data.quantity);
   const ready = !notes.length;
   $('breakdown').replaceChildren();
   $('total').textContent = ready ? money(result.total) : '—';
-  $('unit-price').textContent = ready ? money(result.unitPrice) + ' por unidade' : '';
+  $('unit-price').textContent = ready ? money(result.unitPrice) + (result.approximateUnit ? ' por unidade (aprox.)' : ' por unidade') : '';
   $('copy').disabled = !ready;
   $('save-quote').disabled = !ready;
   $('quote-print').disabled = !ready;
@@ -113,16 +120,24 @@ function renderQuote() {
     addMetric(estimate ? 'Peças por folha (estimativa)' : 'Peças por folha', result.yieldPerSheet);
     addMetric('Folhas A4 necessárias', result.sheets);
   }
+  if (production.materialsEnabled && result.breakdown.materials.filter(item=>item.capacity!==null).length === 1) {
+    const paper = result.breakdown.materials.find(item=>item.capacity!==null);
+    addMetric('Folhas necessárias',paper.used);
+    addMetric('Capacidade de produção',paper.capacity+' peças');
+    addMetric('Capacidade excedente',paper.surplus+' peças');
+  }
   addMetric('Materiais e impressão',money(result.material));
+  if (production.materialsEnabled) addMetric('Material por peça ou kit',money(result.material/Number(data.quantity.replace(',','.'))));
+  if (production.timeEnabled) addMetric('Tempo total',new Intl.NumberFormat('pt-BR',{maximumFractionDigits:3}).format(result.minutes)+' min');
   addMetric('Mão de obra',money(result.labor));
   addMetric('Custo de produção',money(result.cost));
   if (market) addMetric('Taxas do canal',money(result.fees));
-  addMetric('Lucro estimado',money(result.profit));
+  addMetric('Saldo após custos e taxas informados',money(result.profit));
   $('calculation-note').textContent = estimate ? 'Estimativa em grade retangular. Confira o encaixe e as marcas no Silhouette Studio antes de fechar o pedido.' : '';
 }
 
 function openView() {
-  const routes = ['orcamento','agenda','estoque','fichas','historico','dados'];
+  const routes = ['orcamento','agenda','estoque','insumos','fichas','historico','dados'];
   const active = routes.includes(location.hash.slice(1)) ? location.hash.slice(1) : routes[0];
   for (const id of routes) $(id).hidden = id !== active;
   for (const link of document.querySelectorAll('nav a')) {
@@ -131,6 +146,7 @@ function openView() {
   }
   if (active === 'fichas' || active === 'historico') renderLists();
   if (active === 'agenda' || active === 'estoque') operations.render();
+  if (active === 'insumos') productionEditor.renderCatalog();
   window.scrollTo(0,0);
 }
 
@@ -149,7 +165,7 @@ function buildRecord(record, isTemplate) {
       ['A4', registration === 'yes' ? 'com marcas' : 'sem marcas',
         method === 'estimate' ? 'rendimento estimado' : pieces + ' peças por folha'].join(' · ');
   } else {
-    const result = quote(record.form);
+    const result = quote(record.form,record.production);
     description.textContent = [date.format(record.updated),record.form.quantity + ' un.', money(result.total)].join(' · ');
   }
   button.className = 'button light';
@@ -157,7 +173,7 @@ function buildRecord(record, isTemplate) {
   button.addEventListener('click', () => {
     activeTemplate = isTemplate ? record.id : undefined;
     $('save-template').textContent = isTemplate ? 'Atualizar ficha do produto' : 'Salvar ficha do produto';
-    loadForm(record.form);
+    loadForm(record.form,record.production);
     loadClient(isTemplate ? undefined : record.client ?? {payment:'unknown'});
     location.hash = 'orcamento';
     openView();
@@ -188,7 +204,9 @@ function queueSync() {
 }
 
 function saveRecord(type, id) {
-  const record = {id,updated:Date.now(),form:getForm()};
+  const production = productionEditor.read();
+  if (!validProduction(production)) return notify('Confira os dados da calculadora antes de salvar.');
+  const record = {id,updated:Date.now(),form:getForm(),production};
   if (type === 'history') {
     const client = getClient();
     if (!validClient(client)) return notify('Confira a data do pedido e os dados da ficha.');
@@ -228,6 +246,7 @@ async function sync(announce = false) {
     const persisted = persist();
     renderLists();
     operations.render();
+    productionEditor.renderCatalog();
     updateCloud(persisted ? 'Dados sincronizados. Use a mesma chave no outro dispositivo.' :
       'Dados sincronizados. O navegador falhou ao salvar a cópia local.');
     if (announce) notify('Dados sincronizados.');
@@ -263,7 +282,7 @@ async function copyText(text) {
 
 $('save-template').addEventListener('click', () => {
   const data = getForm();
-  const errors = quote({...data,quantity:'1'}).errors;
+  const errors = quote(data,productionEditor.read()).errors;
   if (errors.length) return notify(errors[0]);
   activeTemplate ??= crypto.randomUUID();
   saveRecord('templates',activeTemplate);
@@ -272,9 +291,9 @@ $('save-template').addEventListener('click', () => {
 $('save-quote').addEventListener('click', () => saveRecord('history',crypto.randomUUID()));
 $('copy').addEventListener('click', async () => {
   const data = getForm();
-  const result = quote(data);
+  const result = quote(data,productionEditor.read());
   const text = ['Olá! Segue o orçamento da Picotandoo.','',
-    data.name,'Quantidade: '+data.quantity+' un.','Valor unitário: '+money(result.unitPrice),
+    data.name,'Quantidade: '+data.quantity+' un.',(result.approximateUnit ? 'Valor unitário aproximado: ' : 'Valor unitário: ')+money(result.unitPrice),
     'Total: '+money(result.total),...(result.estimate ? ['', 'Valor sujeito à confirmação do aproveitamento da folha.'] : [])
   ].join('\n');
   if (await copyText(text)) return notify('Orçamento copiado. Cole na conversa do WhatsApp.');
@@ -322,6 +341,7 @@ $('import').addEventListener('change', async event => {
     workspace = mergeData(workspace,data);
     const persisted = persist();
     operations.render();
+    productionEditor.renderCatalog();
     notify(persisted ? 'Dados importados.' : 'Dados abertos. O navegador falhou ao salvar a cópia local.');
     queueSync();
   } catch { notify('Escolha uma cópia JSON válida exportada pelo Preço Certo.'); }
@@ -332,12 +352,17 @@ form.addEventListener('submit',event => event.preventDefault());
 window.addEventListener('hashchange',openView);
 window.addEventListener('online',checkCloud);
 window.addEventListener('focus',() => { if (key) sync(); });
-const operations = setupOperations(() => workspace, (patch) => {
+function savePatch(patch) {
   workspace = mergeData(workspace,{...empty,...patch});
   const saved = persist();
   queueSync();
   return saved;
-}, notify);
+}
+const operations = setupOperations(() => workspace,savePatch,notify);
+const productionEditor = setupProductionEditor({
+  form,getWorkspace:()=>workspace,notify,change:renderQuote,
+  saveSupply: supply=>notify(savePatch({supplies:[supply]}) ? 'Insumo salvo.' : 'O navegador não conseguiu salvar o insumo.')
+});
 setupPaymentSelect(form.elements.payment);
 $('quote-print').addEventListener('click', () => {
   const client = getClient();
@@ -352,13 +377,13 @@ $('quote-print').addEventListener('click', () => {
     return;
   }
   const data = getForm();
-  const result = quote(data);
+  const result = quote(data,productionEditor.read());
   previewClientDocument({...client,product:data.name,quantity:Number(data.quantity.replace(',','.')),
-    total:result.total,unitPrice:result.unitPrice,estimate:result.estimate},'Orçamento');
+    total:result.total,unitPrice:result.unitPrice,approximateUnit:result.approximateUnit,estimate:result.estimate},'Orçamento');
 });
 $('quote-order').addEventListener('click', () => {
   const data = getForm();
-  const result = quote(data);
+  const result = quote(data,productionEditor.read());
   location.hash = 'agenda';
   openView();
   operations.newOrder({...getClient(),product:data.name,quantity:data.quantity,total:$('copy').disabled ? '' : result.total});

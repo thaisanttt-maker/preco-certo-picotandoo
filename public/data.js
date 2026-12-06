@@ -1,5 +1,7 @@
 import {operationalKeys, operationalValidators, idPattern, validClient} from './operations.js';
 
+import {validProduction, validSupply} from './production.js';
+
 export const defaults = {
   name:'Adesivo de vinil branco', quantity:'50', unit:'sheet', registration:'yes',
   method:'confirmed', yield:'', width:'', height:'', usableWidth:'', usableHeight:'',
@@ -8,8 +10,10 @@ export const defaults = {
 };
 
 const pricingKeys = ['templates','history'];
-const keys = [...pricingKeys,...operationalKeys];
-const validPriceRecord = record => (record.client === undefined || validClient(record.client)) && Object.keys(defaults).every(field =>
+const optionalKeys = [...operationalKeys,'supplies'];
+const keys = [...pricingKeys,...optionalKeys];
+const validPriceRecord = record => (record.client === undefined || validClient(record.client)) &&
+  (record.production === undefined || validProduction(record.production)) && Object.keys(defaults).every(field =>
   typeof record.form?.[field] === 'string' && record.form[field].length <= 100
 );
 const validRecord = record => record && typeof record.id === 'string' && idPattern.test(record.id) &&
@@ -17,8 +21,8 @@ const validRecord = record => record && typeof record.id === 'string' && idPatte
 
 export function validData(value) {
   return value?.version === 1 && keys.every(key => {
-    if (!Object.hasOwn(value,key)) return operationalKeys.includes(key);
-    const validator = operationalValidators[key] ?? validPriceRecord;
+    if (!Object.hasOwn(value,key)) return optionalKeys.includes(key);
+    const validator = key === 'supplies' ? validSupply : operationalValidators[key] ?? validPriceRecord;
     return Array.isArray(value[key]) && value[key].every(record => validRecord(record) && validator(record));
   });
 }

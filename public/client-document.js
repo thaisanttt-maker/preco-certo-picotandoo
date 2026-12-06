@@ -42,7 +42,7 @@ function renderDocument(order,title) {
   const values = [
     ['Produto',order.product],
     ['Qtd.',quantity.format(order.quantity)],
-    ...(hasUnitPrice ? [['Valor unitário',money.format(order.unitPrice)]] : []),
+    ...(hasUnitPrice ? [[order.approximateUnit ? 'Valor unitário aprox.' : 'Valor unitário',money.format(order.unitPrice)]] : []),
     ['Total',Number.isFinite(order.total) ? money.format(order.total) : 'A combinar']
   ];
   for (const [label,value] of values) {

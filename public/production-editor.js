@@ -1,0 +1,300 @@
+import {blankProduction,bases,conversion,decimal,measures,processes,validSupply} from './production.js';
+import {localDay} from './operations.js';
+
+const $ = id => document.getElementById(id);
+const money = new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
+const number = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:6});
+const formMoney = new Intl.NumberFormat('pt-BR',{useGrouping:false,minimumFractionDigits:2,maximumFractionDigits:2});
+const materialSeed = {supplyId:'',name:'',price:'',size:'',purchaseUnit:'sheet',useUnit:'sheet',
+  yield:'',impression:'',amount:'1'};
+const stepSeed = {process:'art',basis:'order',minutes:'',sheetId:''};
+const supplySeed = {name:'',category:'',price:'',size:'',purchaseUnit:'sheet',supplier:'',priceDate:''};
+
+function node(tag,text,className) {
+  const el = document.createElement(tag);
+  if (text !== undefined) el.textContent = text;
+  if (className) el.className = className;
+  return el;
+}
+
+function action(text,handler) {
+  const button = node('button',text,'button light');
+  button.type = 'button';
+  button.addEventListener('click',handler);
+  return button;
+}
+
+function optionList(select, entries, value = select.value) {
+  const signature = JSON.stringify(entries);
+  if (select.dataset.options !== signature) {
+    select.replaceChildren(...entries.map(([id,label])=>new Option(label,id)));
+    select.dataset.options = signature;
+  }
+  select.value = value;
+}
+
+function field(label,key,value,entries,decimalInput = true) {
+  const control = node(entries ? 'select' : 'input');
+  control.dataset.key = key;
+  if (entries) optionList(control,entries,value);
+  else {
+    control.value = value;
+    control.maxLength = decimalInput ? 32 : 100;
+    if (decimalInput) control.inputMode = 'decimal';
+  }
+  const wrapper = node('label',label);
+  control.setAttribute('aria-label',label);
+  wrapper.append(control);
+  return wrapper;
+}
+
+const get = (row,key) => row.querySelector('[data-key="'+key+'"]');
+const readFields = (row,shape) => Object.fromEntries(Object.keys(shape).map(key=>[key,get(row,key).value.trim()]));
+
+export function setupProductionEditor({form,getWorkspace,saveSupply,notify,change}) {
+  const list = $('production-materials');
+  const steps = $('production-steps');
+  const supplyForm = $('supply-form');
+  const quantityControl = $('materials-quantity');
+  let editingSupply;
+  let editedPriceDate = false;
+  let manualMaterial = '';
+  let manualMinutes = '';
+
+  function supplyChoices(row) {
+    const select = get(row,'supplyId');
+    const selected = select.value || row.dataset.supply;
+    const entries = [['','Digitar manualmente'],...getWorkspace().supplies.map(item=>[item.id,item.name])];
+    if (selected && !entries.some(([id])=>id===selected)) entries.push([selected,'Insumo da ficha']);
+    optionList(select,entries,selected || '');
+  }
+
+  function syncMaterial(row) {
+    const purchase = get(row,'purchaseUnit').value;
+    const use = get(row,'useUnit');
+    const allowed = Object.entries(measures).filter(([unit])=>Number.isFinite(conversion(purchase,unit)));
+    optionList(use,allowed,allowed.some(([id])=>id===use.value) ? use.value : purchase);
+    const sheet = use.value === 'sheet';
+    for (const key of ['yield','impression']) get(row,key).parentElement.hidden = !sheet;
+    get(row,'amount').parentElement.hidden = sheet;
+  }
+
+  function useCatalogPrice(row) {
+    const id = get(row,'supplyId').value;
+    const supply = getWorkspace().supplies.find(item=>item.id===id);
+    if (!supply) return;
+    for (const key of ['name','price','size','purchaseUnit']) get(row,key).value = supply[key];
+    syncMaterial(row);
+    change();
+  }
+
+  function materialRow(values = {}) {
+    const data = {...materialSeed,...values};
+    const row = node('div',undefined,'production-row');
+    row.dataset.id = values.id ?? crypto.randomUUID();
+    row.dataset.supply = data.supplyId;
+    const fields = node('div',undefined,'fields');
+    fields.append(field('Insumo cadastrado','supplyId','',[['','Digitar manualmente']]),
+      field('Nome do material','name',data.name,null,false),
+      field('Valor do pacote (R$)','price',data.price),
+      field('Quantidade no pacote','size',data.size),
+      field('Unidade do pacote','purchaseUnit',data.purchaseUnit,Object.entries(measures)),
+      field('Forma de consumo','useUnit',data.useUnit,Object.entries(measures)),
+      field('Impressão por folha (R$)','impression',data.impression),
+      field('Peças por folha','yield',data.yield),
+      field('Consumo por peça ou kit','amount',data.amount));
+    const actions = node('div',undefined,'actions row');
+    const refreshPrice = action('Usar preço atual do cadastro',()=>useCatalogPrice(row));
+    refreshPrice.dataset.catalogRefresh = '';
+    actions.append(refreshPrice,action('Excluir insumo da ficha',()=>{row.remove();change();}));
+    const result = node('p',undefined,'production-result');
+    result.dataset.lineResult = '';
+    row.append(fields,result,actions);
+    supplyChoices(row);
+    syncMaterial(row);
+    get(row,'supplyId').addEventListener('change',()=>{
+      row.dataset.supply = get(row,'supplyId').value;
+      useCatalogPrice(row);
+      change();
+    });
+    get(row,'purchaseUnit').addEventListener('change',()=>{syncMaterial(row);change();});
+    return row;
+  }
+
+  function stepRow(values = {}) {
+    const data = {...stepSeed,...values};
+    const row = node('div',undefined,'production-row');
+    const fields = node('div',undefined,'fields');
+    fields.append(field('Processo','process',data.process,Object.entries(processes)),
+      field('Tempo (min)','minutes',data.minutes),
+      field('Tempo referente a','basis',data.basis,Object.entries(bases)),
+      field('Insumo para contar as folhas','sheetId',data.sheetId,[[data.sheetId,'Selecione']]));
+    row.append(fields,action('Excluir etapa',()=>{row.remove();change();}));
+    return row;
+  }
+
+  function read() {
+    return {materialsEnabled:$('auto-materials').checked,timeEnabled:$('auto-time').checked,
+      method:$('pricing-method').value,
+      materials:Array.from(list.children,row=>({id:row.dataset.id,...readFields(row,materialSeed)})),
+      steps:Array.from(steps.children,row=>readFields(row,stepSeed))};
+  }
+
+  function captureManual() {
+    manualMaterial = form.elements.pieceCost.value;
+    manualMinutes = form.elements.minutes.value;
+  }
+
+  function load(values = blankProduction) {
+    captureManual();
+    $('auto-materials').checked = values.materialsEnabled;
+    $('auto-time').checked = values.timeEnabled;
+    $('pricing-method').value = values.method;
+    list.replaceChildren(...values.materials.map(materialRow));
+    steps.replaceChildren(...values.steps.map(stepRow));
+  }
+
+  function manualValues() {
+    return {pieceCost:manualMaterial,minutes:manualMinutes};
+  }
+
+  function reflect(quote,model,quantityValue) {
+    const autoMaterial = model.materialsEnabled;
+    const autoTime = model.timeEnabled;
+    $('material-calculator').hidden = !autoMaterial;
+    $('time-calculator').hidden = !autoTime;
+    if (quantityControl.value !== quantityValue) quantityControl.value = quantityValue;
+    form.elements.pieceCost.readOnly = autoMaterial;
+    form.elements.minutes.readOnly = autoTime;
+    const byId = new Map(quote.breakdown?.materials.map(item=>[item.id,item]) ?? []);
+    const qty = decimal(quantityValue);
+    const validQty = Number.isInteger(qty) && qty >= 1 && qty <= 100000;
+    if (autoMaterial) form.elements.pieceCost.value = validQty && byId.size === model.materials.length && byId.size
+      ? formMoney.format(quote.breakdown.material / qty) : '';
+    if (autoTime) form.elements.minutes.value = validQty && quote.breakdown && model.steps.length ? number.format(quote.breakdown.minutes) : '';
+    const sheetChoices = [['','Selecione']];
+    if (!autoMaterial && form.elements.unit.value === 'sheet') sheetChoices.push(['manual','Folhas da seção A4']);
+    for (const row of list.children) {
+      const id = row.dataset.id;
+      if (autoMaterial && get(row,'useUnit').value === 'sheet') {
+        sheetChoices.push([id,get(row,'name').value.trim() || 'Insumo por folha']);
+      }
+      const line = byId.get(id);
+      row.querySelector('[data-catalog-refresh]').hidden = !getWorkspace().supplies.some(item=>item.id===get(row,'supplyId').value);
+      const output = row.querySelector('[data-line-result]');
+      if (!line || !validQty) {output.textContent = '';continue;}
+      const unit = measures[line.useUnit].toLocaleLowerCase('pt-BR');
+      output.textContent = [
+        money.format(line.unitCost)+' por '+unit,
+        number.format(line.used)+' '+unit+(line.used===1 ? '' : 's')+' no pedido',
+        ...(line.capacity===null ? [] : ['Capacidade: '+line.capacity+' peças','Capacidade excedente: '+line.surplus+' peças']),
+        'Total: '+money.format(line.cost)
+      ].join(' · ');
+    }
+    for (const row of steps.children) {
+      const select = get(row,'sheetId');
+      const options = [...sheetChoices];
+      let chosen = select.value;
+      if (chosen === 'manual' && autoMaterial) chosen = '';
+      if (!chosen && options.length===2) chosen = options[1][0];
+      if (chosen && !options.some(([id])=>id===chosen)) options.push([chosen,'Referência indisponível']);
+      optionList(select,options,chosen);
+      select.parentElement.hidden = get(row,'basis').value !== 'sheet';
+    }
+    const markup = model.method === 'markup';
+    $('pricing-percent-label').textContent = markup ? 'Acréscimo sobre o custo (%)' : 'Margem sobre a venda (%)';
+    $('pricing-method-hint').textContent = markup ?
+      'O acréscimo multiplica o custo de produção. As taxas do canal são consideradas à parte.' :
+      'A margem é a parcela do preço de venda que sobra após os custos e taxas informados.';
+  }
+
+  function renderCatalog() {
+    for (const row of list.children) supplyChoices(row);
+    const items = getWorkspace().supplies;
+    const target = $('supplies-list');
+    target.replaceChildren(...items.map(item=>{
+      const card = node('article',undefined,'card record');
+      const content = node('div');
+      content.append(node('h2',item.name),
+        node('p',item.category+' · '+money.format(decimal(item.price))+' por '+item.size+' ('+measures[item.purchaseUnit]+')','hint'),
+        node('p',money.format(decimal(item.price)/decimal(item.size))+' por '+measures[item.purchaseUnit].toLocaleLowerCase('pt-BR')+
+          ' · Preço de '+item.priceDate.split('-').reverse().join('/')+(item.supplier ? ' · '+item.supplier : ''),'hint'));
+      card.append(content,action('Editar cadastro',()=>openSupply(item)));
+      return card;
+    }));
+    if (!items.length) target.append(node('p','Seus insumos cadastrados aparecem aqui.','card hint'));
+  }
+
+  function openSupply(item) {
+    editingSupply = item;
+    editedPriceDate = false;
+    $('supply-title').textContent = item ? 'Editar insumo' : 'Cadastrar insumo';
+    const values = item ?? {...supplySeed,priceDate:localDay()};
+    optionList(supplyForm.elements.purchaseUnit,Object.entries(measures),values.purchaseUnit);
+    for (const key of Object.keys(supplySeed)) supplyForm.elements[key].value = values[key];
+    $('supply-error').hidden = true;
+    renderSupplyCost();
+    $('supply-dialog').showModal();
+  }
+
+  function readSupply() {
+    return Object.fromEntries(Object.keys(supplySeed).map(key=>[key,supplyForm.elements[key].value.trim()]));
+  }
+
+  function renderSupplyCost() {
+    const {price,size,purchaseUnit} = readSupply();
+    const cost = decimal(price) / decimal(size);
+    $('supply-unit-cost').textContent = Number.isFinite(cost) ?
+      'Custo por '+measures[purchaseUnit].toLocaleLowerCase('pt-BR')+': '+money.format(cost) : '';
+  }
+
+  $('new-supply').addEventListener('click',()=>openSupply());
+  supplyForm.addEventListener('input',event=>{
+    if (event.target.name === 'priceDate') editedPriceDate = true;
+    if (editingSupply && !editedPriceDate && ['price','size','purchaseUnit'].includes(event.target.name)) {
+      const values = readSupply();
+      const samePrice = ['price','size','purchaseUnit'].every(key=>values[key]===editingSupply[key]);
+      supplyForm.elements.priceDate.value = samePrice ? editingSupply.priceDate : localDay();
+    }
+    renderSupplyCost();
+  });
+  supplyForm.addEventListener('submit',event=>{
+    event.preventDefault();
+    const values = readSupply();
+    if (!validSupply(values)) {
+      $('supply-error').textContent = 'Confira o nome, a categoria, a data, o valor e a quantidade adquirida. Use folhas inteiras para pacotes de papel.';
+      $('supply-error').hidden = false;
+      return;
+    }
+    saveSupply({...values,id:editingSupply?.id ?? crypto.randomUUID(),updated:Math.max(Date.now(),(editingSupply?.updated ?? 0)+1)});
+    $('supply-dialog').close();
+    renderCatalog();
+  });
+  $('auto-materials').addEventListener('change',()=>{
+    if ($('auto-materials').checked) {
+      if (!list.children.length) list.append(materialRow());
+    } else form.elements.pieceCost.value = manualMaterial;
+    change();
+  });
+  $('auto-time').addEventListener('change',()=>{
+    if ($('auto-time').checked) {
+      if (!steps.children.length) steps.append(stepRow());
+    } else form.elements.minutes.value = manualMinutes;
+    change();
+  });
+  quantityControl.addEventListener('input',()=>{form.elements.quantity.value = quantityControl.value;});
+  $('add-production-material').addEventListener('click',()=>{
+    if (list.children.length >= 40) return notify('Esta ficha já tem 40 insumos.');
+    list.append(materialRow());
+    change();
+  });
+  $('add-production-step').addEventListener('click',()=>{
+    if (steps.children.length >= 40) return notify('Esta ficha já tem 40 etapas.');
+    steps.append(stepRow());
+    change();
+  });
+  form.elements.pieceCost.addEventListener('input',()=>{if (!$('auto-materials').checked) manualMaterial=form.elements.pieceCost.value;});
+  form.elements.minutes.addEventListener('input',()=>{if (!$('auto-time').checked) manualMinutes=form.elements.minutes.value;});
+
+  return {read,load,reflect,manualValues,renderCatalog};
+}
