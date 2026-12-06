@@ -42,7 +42,9 @@ function speakError(id, text) {
 }
 
 function fields(form, values) {
-  for (const [name,value] of Object.entries(values)) form.elements[name].value = value;
+  for (const [name,value] of Object.entries(values)) {
+    if (form.elements[name]) form.elements[name].value = value;
+  }
 }
 
 function changed(old) {
@@ -152,6 +154,8 @@ export function setupOperations(getWorkspace, save, notify) {
     fields(order,{
       product:'',customer:'',quantity:1,total:'',orderDate:localDay(),dueDate:'',notes:'',payment:'pending',paymentMethod:'',...values
     });
+    $('order-customer').value = existing?.customerId ?? values.customerId ?? '';
+    order.elements.customer.readOnly = Boolean($('order-customer').value);
     $('order-rules').replaceChildren(...(existing?.rules ?? []).map(ruleEditor));
     $('add-rule').disabled = !ws.materials.length;
     $('order-material-hint').textContent = ws.materials.length
@@ -236,7 +240,7 @@ export function setupOperations(getWorkspace, save, notify) {
     const input = new FormData(order);
     const rules = readRules();
     const entry = {
-      ...changed(editingOrder),product:input.get('product').trim(),customer:input.get('customer').trim(),
+      ...changed(editingOrder),product:input.get('product').trim(),customer:input.get('customer').trim(),customerId:$('order-customer').value,
       quantity:decimal(input.get('quantity')),status:input.get('status'),orderDate:input.get('orderDate'),
       stockDate:editingOrder?.stockDate ?? localDay(),dueDate:input.get('dueDate'),
       payment:input.get('payment'),paymentMethod:input.get('paymentMethod').trim(),
@@ -416,5 +420,5 @@ export function setupOperations(getWorkspace, save, notify) {
     renderStock(workspace,stock);
   }
 
-  return {render,newOrder};
+  return {render,newOrder,openExisting};
 }

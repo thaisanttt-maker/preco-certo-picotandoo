@@ -20,7 +20,8 @@ const dated = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v
 export const validPayment = item =>
   (item.payment === undefined || Object.hasOwn(paymentStatuses,item.payment)) &&
   (item.paymentMethod === undefined || isText(item.paymentMethod,60));
-export const validClient = item => item && isText(item.customer) && dated(item.orderDate) &&
+export const validClient = item => item &&
+  (item.customerId === undefined || item.customerId === '' || hasId(item.customerId)) && isText(item.customer) && dated(item.orderDate) &&
   (item.dueDate === '' || dated(item.dueDate)) && validPayment(item);
 const validRules = rules => Array.isArray(rules) && rules.length <= 40 &&
   rules.every(rule => rule && hasId(rule.materialId) && isAmount(rule.amount) &&

@@ -24,6 +24,7 @@
   <div class="sidebar-navigation" id="sidebar-navigation">
     <nav aria-label="Menu principal">
       <a href="#orcamento"><span class="nav-icon" aria-hidden="true">≋</span>Orçamento</a>
+      <a href="#clientes"><span class="nav-icon" aria-hidden="true">♡</span>Clientes</a>
       <a href="#agenda"><span class="nav-icon" aria-hidden="true">▦</span>Agenda</a>
       <a href="#estoque"><span class="nav-icon" aria-hidden="true">◇</span>Estoque</a>
       <a href="#insumos"><span class="nav-icon" aria-hidden="true">◫</span>Meus insumos</a>
@@ -121,6 +122,7 @@
         <section class="card" id="client-details">
           <h2>Dados para a ficha da cliente</h2>
           <div class="fields">
+            <label class="wide">Cliente cadastrada<select id="quote-customer"><option value="">Digitar sem cadastro</option></select></label>
             <label class="wide">Nome da cliente<input name="customer" maxlength="100" autocomplete="off"></label>
             <label>Data do pedido<input name="orderDate" type="date"></label>
             <label>Data de entrega<input name="dueDate" type="date"></label>
@@ -147,6 +149,15 @@
         </section>
       </aside>
     </div>
+  </section>
+  <section id="clientes" class="view" hidden>
+    <header class="hero"><h1>Clientes</h1><p>Guarde contatos, preferências e datas importantes e acompanhe os pedidos de cada cliente.</p></header>
+    <div class="card agenda-tools">
+      <label>Buscar por nome ou telefone<input id="customer-search" type="search"></label>
+      <button class="button light" id="new-customer" type="button">Cadastrar cliente</button>
+    </div>
+    <div class="stack" id="customers-list"></div>
+    <section id="customer-history" class="stack" hidden></section>
   </section>
   <section id="agenda" class="view" hidden>
     <header class="hero"><h1>Agenda de pedidos</h1><p>Acompanhe os prazos e mova cada pedido pelo quadro.</p></header>
@@ -215,6 +226,22 @@
     </div>
   </section>
 </main>
+<dialog id="customer-dialog">
+  <form id="customer-form">
+    <h2 id="customer-title">Cadastrar cliente</h2>
+    <div class="fields">
+      <label>Nome da cliente<input name="name" maxlength="100" required></label>
+      <label>WhatsApp<input name="phone" type="tel" maxlength="30" placeholder="DDD e número"></label>
+      <label>Aniversário <span class="hint">(opcional)</span><input name="birthday" type="date"></label>
+      <label>Data do evento <span class="hint">(opcional)</span><input name="eventDate" type="date"></label>
+      <label class="wide">Evento ou ocasião<input name="eventName" maxlength="100" placeholder="Ex. Aniversário da filha"></label>
+      <label class="wide">Preferências<textarea name="preferences" maxlength="800" rows="3" placeholder="Temas, cores e acabamentos"></textarea></label>
+      <label class="wide">Observações<textarea name="notes" maxlength="800" rows="3"></textarea></label>
+    </div>
+    <p class="form-error" id="customer-error" role="alert" hidden></p>
+    <div class="actions row"><button class="button primary" type="submit">Salvar cliente</button><button class="button light" type="button" data-close="customer-dialog">Fechar</button></div>
+  </form>
+</dialog>
 <dialog id="supply-dialog">
   <form id="supply-form">
     <h2 id="supply-title">Cadastrar insumo</h2>
@@ -241,6 +268,7 @@
     <h2 id="order-title">Novo pedido</h2>
     <div class="fields">
       <label>Produto<input name="product" list="order-products" maxlength="100" required></label><datalist id="order-products"></datalist>
+      <label>Cliente cadastrada<select id="order-customer"><option value="">Digitar sem cadastro</option></select></label>
       <label>Cliente<input name="customer" maxlength="100"></label>
       <label>Quantidade<input name="quantity" type="number" min="1" max="100000" required></label>
       <label>Valor total (R$)<input name="total" inputmode="decimal"></label>

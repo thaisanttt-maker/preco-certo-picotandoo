@@ -224,3 +224,7 @@ dialog textarea{min-height:118px;margin-bottom:14px}
 
 .checking-session body{visibility:hidden}
 #logout{margin:16px 10px}
+
+#customers-list,#customer-history{margin-top:18px}
+#customer-dialog{max-height:90vh;overflow:auto}
+#customer-form textarea{min-height:72px}

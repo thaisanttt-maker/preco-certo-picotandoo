@@ -1,6 +1,7 @@
 import {quote} from './pricing.js';
 import {defaults, mergeData, validData} from './data.js';
 import {setupOperations} from './agenda.js';
+import {setupCustomers} from './customers.js';
 import {setupProductionEditor} from './production-editor.js';
 import {validProduction} from './production.js';
 import {localDay, validClient} from './operations.js';
@@ -64,13 +65,14 @@ function loadForm(values,production) {
 }
 
 function getClient() {
-  return Object.fromEntries(['customer','orderDate','dueDate','payment','paymentMethod'].map(
+  return {customerId:$('quote-customer').value,...Object.fromEntries(['customer','orderDate','dueDate','payment','paymentMethod'].map(
     name => [name,form.elements[name].value.trim()]
-  ));
+  ))};
 }
 
 function loadClient(values = {}) {
   const initial = {customer:'',orderDate:localDay(),dueDate:'',payment:'pending',paymentMethod:'',...values};
+  customers.setSelection('quote-customer',values.customerId ?? '');
   for (const [name,value] of Object.entries(initial)) {
     if (value !== undefined && form.elements[name]) form.elements[name].value = value;
   }
@@ -166,7 +168,7 @@ document.addEventListener('keydown',event=>{
 });
 
 function openView() {
-  const routes = ['orcamento','agenda','estoque','insumos','fichas','historico','dados'];
+  const routes = ['orcamento','clientes','agenda','estoque','insumos','fichas','historico','dados'];
   const active = routes.includes(location.hash.slice(1)) ? location.hash.slice(1) : routes[0];
   for (const id of routes) $(id).hidden = id !== active;
   for (const link of document.querySelectorAll('nav a')) {
@@ -175,6 +177,8 @@ function openView() {
   }
   if (active === 'fichas' || active === 'historico') renderLists();
   if (active === 'agenda' || active === 'estoque') operations.render();
+  if (active === 'clientes') customers.render();
+  if (active === 'agenda') customers.refreshSelectors();
   if (active === 'insumos') productionEditor.renderCatalog();
   closeMobileMenu();
   if (focusViewHeading) focusHeading($(active));
@@ -276,6 +280,7 @@ async function sync(announce = false) {
     const persisted = persist();
     renderLists();
     operations.render();
+    customers.render();
     productionEditor.renderCatalog();
     refreshNewQuoteCosts();
     updateCloud(persisted ? 'Dados sincronizados com sua conta.' :
@@ -373,6 +378,7 @@ $('import').addEventListener('change', async event => {
     workspace = mergeData(workspace,data);
     const persisted = persist();
     operations.render();
+    customers.render();
     productionEditor.renderCatalog();
     refreshNewQuoteCosts();
     notify(persisted ? 'Dados importados.' : 'Dados abertos. O navegador falhou ao salvar a cópia local.');
@@ -392,6 +398,14 @@ function savePatch(patch) {
   return saved;
 }
 const operations = setupOperations(() => workspace,savePatch,notify);
+const customers = setupCustomers({
+ getWorkspace:()=>workspace,save:savePatch,notify,
+ newOrder:(entry,customer)=>{
+   customers.refreshSelectors();
+   if(entry)operations.openExisting(entry);
+   else operations.newOrder({customer:customer.name,customerId:customer.id});
+ }
+});
 const productionEditor = setupProductionEditor({
   form,getWorkspace:()=>workspace,notify,change:renderQuote,
   saveSupply: supply=>notify(savePatch({supplies:[supply]}) ? 'Insumo salvo.' : 'O navegador não conseguiu salvar o insumo.'),
