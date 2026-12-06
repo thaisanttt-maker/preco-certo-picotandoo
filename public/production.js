@@ -33,7 +33,8 @@ export function validSupply(item) {
   return item && text(item.name) && item.name.trim() && text(item.category) && item.category.trim() &&
     text(item.price,32) && nonnegative(decimal(item.price)) && text(item.size,32) && positive(decimal(item.size)) &&
     isUnit(item.purchaseUnit) && (item.purchaseUnit !== 'sheet' || Number.isInteger(decimal(item.size))) &&
-    text(item.supplier) && safeDate(item.priceDate) && (item.impression === undefined || optionalCost(item.impression));
+    text(item.supplier) && safeDate(item.priceDate) && (item.impression === undefined || optionalCost(item.impression)) &&
+    (item.rollWidth === undefined || text(item.rollWidth,32) && (item.rollWidth === '' || positive(decimal(item.rollWidth))));
 }
 
 export function validProduction(item) {
@@ -42,7 +43,9 @@ export function validProduction(item) {
       !Array.isArray(item.steps) || item.steps.length > 40) return false;
   return item.materials.every(row=>row && key(row.id) && (row.supplyId === '' || key(row.supplyId)) &&
     text(row.name) && isUnit(row.purchaseUnit) && isUnit(row.useUnit) &&
-    ['price','size','amount','yield','impression'].every(field=>text(row[field],32))) &&
+    ['price','size','amount','yield','impression'].every(field=>text(row[field],32)) &&
+    (row.consumptionMode === undefined || ['length','area'].includes(row.consumptionMode)) &&
+    ['rollWidth','pieceWidth','pieceHeight','pieces'].every(field=>row[field] === undefined || text(row[field],32))) &&
     item.steps.every(row=>row && Object.hasOwn(processes,row.process) && Object.hasOwn(bases,row.basis) &&
       text(row.minutes,32) && (row.sheetId === '' || row.sheetId === 'manual' || key(row.sheetId)));
 }
@@ -56,9 +59,21 @@ export function calculateProduction(model,quantity,manualSheets = 0) {
     const price = decimal(row.price);
     const size = decimal(row.size) * conversion(row.purchaseUnit,row.useUnit);
     const perSheet = row.useUnit === 'sheet';
+    const areaMode = row.consumptionMode === 'area' && ['m','cm'].includes(row.useUnit);
+    const rollWidth = decimal(row.rollWidth);
+    const pieceWidth = decimal(row.pieceWidth);
+    const pieceHeight = decimal(row.pieceHeight);
+    const pieces = decimal(row.pieces ?? '1');
     const impression = row.impression.trim() ? decimal(row.impression) : 0;
     const yieldPerSheet = decimal(row.yield);
-    const perPiece = decimal(row.amount);
+    const perPiece = areaMode ? pieceWidth * pieceHeight * pieces / rollWidth *
+      conversion('cm',row.useUnit) : decimal(row.amount);
+    if (areaMode && (![rollWidth,pieceWidth,pieceHeight].every(positive) ||
+        !Number.isSafeInteger(pieces) || pieces < 1 || pieces > 100000 ||
+        pieceWidth > rollWidth && pieceHeight > rollWidth)) {
+      errors.push('Confira a largura do rolo, as medidas e a quantidade de recortes do insumo '+(index+1)+'. O recorte precisa caber na largura do rolo.');
+      continue;
+    }
     if (!row.name.trim() || !nonnegative(price) || !positive(size) || (perSheet ?
         !Number.isInteger(size) || !Number.isSafeInteger(yieldPerSheet) || yieldPerSheet < 1 ||
         yieldPerSheet > 100000 || !nonnegative(impression) : !positive(perPiece))) {
@@ -76,7 +91,7 @@ export function calculateProduction(model,quantity,manualSheets = 0) {
     const used = perSheet ? Math.ceil(quantity / yieldPerSheet) : perPiece * quantity;
     const capacity = perSheet ? used * yieldPerSheet : null;
     materials.push({id:row.id,name:row.name,useUnit:row.useUnit,unitCost,used,capacity,
-      surplus:perSheet ? capacity - quantity : null,cost:used * (unitCost + (perSheet ? impression : 0))});
+      surplus:perSheet ? capacity - quantity : null,area:areaMode ? pieceWidth*pieceHeight*pieces*quantity : null,cost:used * (unitCost + (perSheet ? impression : 0))});
   }
 
   let minutes = 0;

@@ -6,9 +6,9 @@ const money = new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
 const number = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:6});
 const formMoney = new Intl.NumberFormat('pt-BR',{useGrouping:false,minimumFractionDigits:2,maximumFractionDigits:2});
 const materialSeed = {supplyId:'',name:'',price:'',size:'',purchaseUnit:'sheet',useUnit:'sheet',
-  yield:'',impression:'',amount:'1'};
+  yield:'',impression:'',amount:'1',consumptionMode:'length',rollWidth:'',pieceWidth:'',pieceHeight:'',pieces:'1'};
 const stepSeed = {process:'art',basis:'order',minutes:'',sheetId:''};
-const supplySeed = {name:'',category:'',price:'',size:'',purchaseUnit:'sheet',supplier:'',priceDate:'',impression:''};
+const supplySeed = {name:'',category:'',price:'',size:'',purchaseUnit:'sheet',supplier:'',priceDate:'',impression:'',rollWidth:''};
 
 function node(tag,text,className) {
   const el = document.createElement(tag);
@@ -42,7 +42,8 @@ function field(label,key,value,entries,decimalInput = true) {
     control.maxLength = decimalInput ? 32 : 100;
     if (decimalInput) control.inputMode = 'decimal';
   }
-  const wrapper = node('label',label);
+  const wrapper = node('label');
+  wrapper.append(node('span',label));
   control.setAttribute('aria-label',label);
   wrapper.append(control);
   return wrapper;
@@ -92,10 +93,22 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
     const purchase = get(row,'purchaseUnit').value;
     const use = get(row,'useUnit');
     const allowed = Object.entries(measures).filter(([unit])=>Number.isFinite(conversion(purchase,unit)));
-    optionList(use,allowed,allowed.some(([id])=>id===use.value) ? use.value : purchase);
+    optionList(use,allowed,allowed.some(([id])=>id===use.value) ? use.value : purchase==='m' ? 'cm' : purchase);
     const sheet = use.value === 'sheet';
     for (const key of ['yield','impression']) get(row,key).parentElement.hidden = !sheet;
-    get(row,'amount').parentElement.hidden = sheet;
+    const roll = ['m','cm'].includes(purchase);
+    const area = roll && get(row,'consumptionMode').value === 'area';
+    get(row,'consumptionMode').parentElement.hidden = !roll;
+    get(row,'amount').parentElement.hidden = sheet || area;
+    for (const key of ['rollWidth','pieceWidth','pieceHeight','pieces']) get(row,key).parentElement.hidden = !area;
+    get(row,'price').parentElement.querySelector('span').textContent = roll ? 'Valor do rolo (R$)' : 'Valor do pacote (R$)';
+    get(row,'size').parentElement.querySelector('span').textContent = roll ? 'Comprimento do rolo ('+measures[purchase].toLowerCase()+')' : 'Quantidade no pacote';
+    get(row,'amount').parentElement.querySelector('span').textContent = roll ?
+      'Consumo por peça ou kit ('+measures[use.value].toLowerCase()+')' : 'Consumo por peça ou kit';
+    row.querySelector('[data-roll-note]').hidden = !roll;
+    row.querySelector('[data-roll-note]').textContent = area ?
+      'Informe a largura e a altura de cada recorte em cm, com as margens da laminação. O custo será proporcional à área usada. Recortes por peça ou kit permite somar capa e contracapa.' :
+      'Informe o comprimento total usado por peça ou kit. Para uma agenda com capa e contracapa, some os dois comprimentos. Este modo cobra toda a largura do trecho cortado do rolo.';
   }
 
   function useCatalogPrice(row) {
@@ -106,6 +119,7 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
     if (supply.purchaseUnit === 'sheet') {
       get(row,'impression').value = catalogImpression(supply);
     }
+    get(row,'rollWidth').value = supply.rollWidth ?? '';
     syncMaterial(row);
     change();
   }
@@ -124,14 +138,21 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
       field('Forma de consumo','useUnit',data.useUnit,Object.entries(measures)),
       field('Impressão por folha (R$)','impression',data.impression),
       field('Peças por folha','yield',data.yield),
-      field('Consumo por peça ou kit','amount',data.amount));
+      field('Consumo por peça ou kit','amount',data.amount),
+      field('Calcular consumo','consumptionMode',data.consumptionMode,[['length','Por comprimento'],['area','Por área (BOPP e vinil)']]),
+      field('Largura do rolo (cm)','rollWidth',data.rollWidth),
+      field('Largura do recorte (cm)','pieceWidth',data.pieceWidth),
+      field('Altura do recorte (cm)','pieceHeight',data.pieceHeight),
+      field('Recortes por peça ou kit','pieces',data.pieces));
     const actions = node('div',undefined,'actions row');
     const refreshPrice = action('Usar preço atual do cadastro',()=>useCatalogPrice(row));
     refreshPrice.dataset.catalogRefresh = '';
     actions.append(refreshPrice,action('Excluir insumo da ficha',()=>{row.remove();change();}));
     const result = node('p',undefined,'production-result');
     result.dataset.lineResult = '';
-    row.append(fields,result,actions);
+    const rollNote = node('p',undefined,'hint');
+    rollNote.dataset.rollNote = '';
+    row.append(fields,rollNote,result,actions);
     supplyChoices(row);
     syncMaterial(row);
     get(row,'supplyId').addEventListener('change',()=>{
@@ -139,7 +160,7 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
       useCatalogPrice(row);
       change();
     });
-    get(row,'purchaseUnit').addEventListener('change',()=>{syncMaterial(row);change();});
+    for (const key of ['purchaseUnit','useUnit','consumptionMode']) get(row,key).addEventListener('change',()=>{syncMaterial(row);change();});
     return row;
   }
 
@@ -208,6 +229,8 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
       const unit = measures[line.useUnit].toLocaleLowerCase('pt-BR');
       output.textContent = [
         money.format(line.unitCost)+' por '+unit,
+        ...(line.area === null || line.area === undefined ? [] : ['Área do pedido: '+number.format(line.area)+' cm²']),
+        'Material por peça ou kit: '+money.format(line.cost / qty),
         number.format(line.used)+' '+unit+(line.used===1 ? '' : 's')+' no pedido',
         ...(line.capacity===null ? [] : ['Capacidade: '+line.capacity+' peças','Capacidade excedente: '+line.surplus+' peças']),
         'Total: '+money.format(line.cost)
@@ -275,6 +298,7 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
   function renderSupplyCost() {
     const {price,size,purchaseUnit} = readSupply();
     $('supply-print-label').hidden = purchaseUnit !== 'sheet';
+    $('supply-roll-label').hidden = !['m','cm'].includes(purchaseUnit);
     const cost = decimal(price) / decimal(size);
     $('supply-unit-cost').textContent = Number.isFinite(cost) ?
       'Custo por '+measures[purchaseUnit].toLocaleLowerCase('pt-BR')+': '+money.format(cost) : '';
