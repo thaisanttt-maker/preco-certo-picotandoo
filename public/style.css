@@ -18,15 +18,7 @@ a{color:inherit}
   background:#fffafb;border-right:1px solid var(--line);
 }
 .sidebar-top{padding:22px 20px 15px}
-.brand{display:flex;flex-direction:column;align-items:center;gap:9px;text-decoration:none;color:var(--dark)}
-.brand-art{
-  display:block;position:relative;width:152px;max-width:100%;aspect-ratio:1.55;
-  overflow:hidden;background:linear-gradient(180deg,transparent,#fff1f3 80%);
-}
-.brand-art img{
-  display:block;width:100%;height:auto;
-  clip-path:circle(49% at 50% 50%);
-}
+.brand{display:block;text-decoration:none;color:var(--dark)}
 .brand-name{font:700 23px/1.1 Georgia,serif}
 .sidebar-navigation{display:flex;flex-direction:column;flex:1;padding:4px 16px 18px}
 .sidebar nav{display:grid;gap:4px}
@@ -52,29 +44,35 @@ a{color:inherit}
 .sidebar-contact strong{color:var(--dark);font-size:.83rem}
 .menu-toggle{display:none}
 .workspace-header{
-  display:flex;align-items:center;gap:15px;min-height:84px;margin-top:14px;
-  padding:8px 2px 12px;border-bottom:1px solid var(--line);
+  display:grid;place-items:center;overflow:hidden;margin-top:16px;
+  border:1px solid #f2d1da;border-radius:18px;
+  background:radial-gradient(ellipse at 50% 50%,#fedce5 0%,#fee8ee 52%,#fff5f7 100%);
 }
-.workspace-header .brand-art{width:92px;flex:none;aspect-ratio:1.35}
-.workspace-header strong{display:block;color:var(--dark);font:700 clamp(1.1rem,2.1vw,1.45rem)/1.12 Georgia,serif}
-.workspace-header p{margin:3px 0 0;color:var(--muted);font-size:.86rem}
+.brand-banner{
+  position:relative;width:min(86%,610px);aspect-ratio:3.45;overflow:hidden;
+  mask-image:linear-gradient(to right,transparent,#000 6%,#000 94%,transparent);
+}
+.brand-banner img{
+  position:absolute;inset:0 auto auto 0;display:block;width:100%;height:auto;
+  transform:translateY(-38%);clip-path:circle(49% at center);
+}
 .hero{padding:28px 0 25px}
 .hero h1{font:700 clamp(2.4rem,5.1vw,4rem)/1.02 Georgia,serif;color:var(--dark);margin:0;letter-spacing:-.05em}
 .hero p{margin:10px 0 0;color:var(--muted);font-size:1rem}
 .hero-feature{
   isolation:isolate;position:relative;overflow:hidden;display:grid;
-  grid-template-columns:minmax(0,1fr) minmax(155px,26%);align-items:center;gap:12px;
+  grid-template-columns:minmax(0,1fr) minmax(200px,30%);align-items:center;gap:12px;
   min-height:208px;margin:18px 0 22px;padding:20px 30px;border:1px solid #f2d1da;border-radius:24px;
   background:radial-gradient(ellipse at 88% 8%,var(--brand-blush),transparent 56%),linear-gradient(111deg,#fff0f1,#fff7f4);
 }
 .hero-feature .new-quote{background:#fffafb}
 .hero-art{position:relative;display:grid;justify-items:center}
 .owner-portrait{
-  display:block;width:124px;height:163px;object-fit:cover;object-position:center 25%;
+  display:block;width:184px;height:213px;object-fit:cover;object-position:center 25%;
   border:3px solid #fff7f7;border-radius:65px 65px 25px 25px;
   background:#fde7d6;box-shadow:0 9px 20px #a7436630;
 }
-.hero-catalog .owner-portrait{width:103px;height:136px}
+.hero-catalog .owner-portrait{width:138px;height:164px}
 .hero-catalog{min-height:178px}
 .tiny-bee{
   position:absolute;width:18px;height:11px;border-radius:60%;
@@ -144,8 +142,6 @@ dialog textarea{min-height:118px;margin-bottom:14px}
   body{padding-left:0}
   .sidebar{position:sticky;inset:0 0 auto;width:auto;overflow:visible;border-right:0;border-bottom:1px solid var(--line)}
   .sidebar-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 16px}
-  .brand{flex-direction:row;gap:9px}
-  .brand-art{width:57px}
   .brand-name{font-size:20px}
   .menu-toggle{display:flex;align-items:center;gap:7px;min-height:44px;padding:8px 12px;
     border:1px solid var(--line);border-radius:9px;background:#fff2f5;color:var(--wine);font:700 .86rem system-ui;cursor:pointer}
@@ -161,15 +157,14 @@ dialog textarea{min-height:118px;margin-bottom:14px}
 }
 @media(max-width:680px){
   .frame{width:calc(100% - 30px)}
-  .workspace-header{gap:10px;min-height:63px;margin-top:6px;padding:5px 2px 8px}
-  .workspace-header .brand-art{width:64px}
-  .workspace-header p{font-size:.76rem}
+  .workspace-header{margin-top:9px;border-radius:12px}
+  .brand-banner{width:96%}
   .hero{padding:22px 0 20px}
-  .hero-feature{margin:14px 0 16px;padding:16px;grid-template-columns:minmax(0,1fr) 79px;min-height:151px;gap:8px}
-  .hero-feature h1{font-size:clamp(2.05rem,8vw,2.65rem)}
+  .hero-feature{margin:14px 0 16px;padding:16px;grid-template-columns:minmax(0,1fr) 108px;min-height:151px;gap:8px}
+  .hero-feature h1{font-size:clamp(1.88rem,7.5vw,2.65rem)}
   .hero-feature p{font-size:.87rem;margin-top:7px}
   .hero-feature .new-quote{margin-top:10px;font-size:.78rem;padding:8px}
-  .owner-portrait,.hero-catalog .owner-portrait{width:75px;height:104px;border-width:2px}
+  .owner-portrait,.hero-catalog .owner-portrait{width:104px;height:126px;border-width:2px}
   .bee-upper{right:-5%;top:-6%}.bee-lower{left:0;bottom:-7%}
   .layout{grid-template-columns:1fr;gap:14px}
   .summary{position:static}
