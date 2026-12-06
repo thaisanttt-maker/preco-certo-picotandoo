@@ -1,4 +1,6 @@
-import {normalizeName,statuses,paymentLabel} from './operations.js';
+import {normalizeName,statuses,paymentLabel,orderItems} from './operations.js';
+
+import {orderPayment} from './finance.js';
 
 const text=(value,max)=>typeof value==='string'&&value.length<=max;
 const date=value=>value==='' || /^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
@@ -71,8 +73,8 @@ export function setupCustomers({getWorkspace,save,notify,newOrder}){
    for(const order of orders){
     const article=el('article',undefined,'card record');
     const content=el('div');
-    content.append(el('h3',order.product),el('p',[
-      dated(order.orderDate),order.quantity+' un.',statuses[order.status],paymentLabel(order.payment),
+    content.append(el('h3',orderItems(order).map(item=>item.product).join(' + ')),el('p',[
+      dated(order.orderDate),orderItems(order).reduce((n,item)=>n+item.quantity,0)+' un.',statuses[order.status],paymentLabel(orderPayment(order,getWorkspace().transactions).payment),
       order.total===null?'':money.format(order.total),order.dueDate?'Entrega '+dated(order.dueDate):''
     ].filter(Boolean).join(' · '),'hint'));
     const action=button('Consultar pedido',()=>{

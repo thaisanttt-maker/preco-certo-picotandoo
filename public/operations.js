@@ -2,7 +2,7 @@ export const statuses = {
   progress:'Em andamento', approved:'Arte aprovada', finished:'Finalizado', canceled:'Cancelado'
 };
 export const paymentStatuses = {
-  unknown:'Não informado', pending:'Pendente', half:'50% pago', paid:'Pago total'
+  unknown:'Não informado', pending:'Pendente', half:'50% pago', partial:'Pagamento parcial', paid:'Pago total'
 };
 export const paymentLabel = value => paymentStatuses[Object.hasOwn(paymentStatuses,value) ? value : 'unknown'];
 export const operationalKeys = ['orders','materials','receipts','recipes'];
@@ -28,8 +28,17 @@ const validRules = rules => Array.isArray(rules) && rules.length <= 40 &&
     ['unit','order','batch'].includes(rule.basis) &&
     (rule.basis !== 'batch' || (Number.isSafeInteger(rule.yield) && rule.yield >= 1 && rule.yield <= 100000)));
 
+export const orderItems = order => order.items ?? [{product:order.product,quantity:order.quantity,total:order.total,rules:order.rules}];
+const validItem = item => item && isText(item.product) && item.product.trim() &&
+  Number.isSafeInteger(item.quantity) && item.quantity>0 && item.quantity<=100000 &&
+  (item.total===null || Number.isFinite(item.total)&&item.total>=0&&item.total<=1e9) && validRules(item.rules);
+const validItems = order => order.items===undefined || Array.isArray(order.items) &&
+  order.items.length>0 && order.items.length<=30 && order.items.every(validItem) &&
+  (order.items.some(item=>item.total===null) ? order.total===null :
+   Math.round(order.total*100)===order.items.reduce((sum,item)=>sum+Math.round(item.total*100),0));
+
 export const operationalValidators = {
-  orders: item => isText(item.product) && item.product.trim() && validClient(item) &&
+  orders: item => validItems(item) && isText(item.product) && item.product.trim() && validClient(item) &&
     Number.isSafeInteger(item.quantity) && item.quantity > 0 && item.quantity <= 100000 &&
     Object.hasOwn(statuses,item.status) && dated(item.stockDate) && isText(item.notes,800) &&
     (item.total === null || (Number.isFinite(item.total) && item.total >= 0 && item.total <= 1e9)) && validRules(item.rules),
@@ -65,7 +74,7 @@ export function inventory(workspace, today = localDay()) {
   }
   for (const order of workspace.orders) {
     if (order.status === 'canceled' || order.stockDate > today) continue;
-    for (const [materialId,used] of consumption(order.rules,order.quantity)) {
+    for (const [materialId,used] of orderConsumption(order)) {
       addEvent(materialId,{date:order.stockDate,received:0,used});
     }
   }
@@ -113,12 +122,29 @@ export function ranking(orders) {
   const products = new Map();
   for (const order of orders) {
     if (order.status === 'canceled') continue;
-    const name = normalizeName(order.product);
-    const entry = products.get(name) ?? {product:order.product,orders:0,units:0};
-    entry.orders++;
-    entry.units += order.quantity;
-    products.set(name,entry);
+    const inOrder = new Map();
+    for(const item of orderItems(order)){
+      const key=normalizeName(item.product);
+      const combined=inOrder.get(key) ?? {product:item.product,quantity:0};
+      combined.quantity+=item.quantity;
+      inOrder.set(key,combined);
+    }
+    for(const [name,item] of inOrder){
+      const entry = products.get(name) ?? {product:item.product,orders:0,units:0};
+      entry.orders++;
+      entry.units+=item.quantity;
+      products.set(name,entry);
+    }
   }
   return [...products.values()].sort((a,b) => b.orders - a.orders || b.units - a.units ||
     a.product.localeCompare(b.product,'pt-BR'));
+}
+
+
+export function orderConsumption(order){
+  const all=new Map();
+  for(const item of orderItems(order)){
+    for(const [id,amount] of consumption(item.rules,item.quantity)) all.set(id,rounded((all.get(id)??0)+amount));
+  }
+  return all;
 }

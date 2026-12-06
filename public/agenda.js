@@ -1,7 +1,9 @@
 import {decimal} from './pricing.js';
-import {consumption, inventory, localDay, monthlyOrders, normalizeName, operationalValidators, paymentLabel, ranking, statuses} from './operations.js';
+import {orderConsumption, orderItems, inventory, localDay, monthlyOrders, normalizeName, operationalValidators, paymentLabel, ranking, statuses} from './operations.js';
 
 import {previewClientDocument, setupPaymentSelect} from './client-document.js';
+
+import {orderPayment} from './finance.js';
 
 const $ = id => document.getElementById(id);
 const info = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:6});
@@ -51,7 +53,7 @@ function changed(old) {
   return {id:old?.id ?? crypto.randomUUID(), updated:Math.max(Date.now(),(old?.updated ?? 0) + 1)};
 }
 
-export function setupOperations(getWorkspace, save, notify) {
+export function setupOperations(getWorkspace, save, notify, onPayment) {
   const order = $('order-form');
   const materialForm = $('material-form');
   const receiptForm = $('receipt-form');
@@ -111,8 +113,8 @@ export function setupOperations(getWorkspace, save, notify) {
     return row;
   }
 
-  function readRules() {
-    return Array.from($('order-rules').children,row => {
+  function readRules(container = $('order-rules')) {
+    return Array.from(container.children,row => {
       const value = field => row.querySelector('[data-field="'+field+'"]').value;
       const basis = value('basis');
       return {
@@ -137,27 +139,82 @@ export function setupOperations(getWorkspace, save, notify) {
     refreshRecipeHint();
   }
 
+  function extraItem(values = {}) {
+    const row = node('div',undefined,'card');
+    const fields = node('div',undefined,'fields');
+    for(const [key,label,type] of [['product','Produto','text'],['quantity','Quantidade','number'],['total','Valor total do produto (R$)','text']]){
+      const input=node('input');
+      input.dataset.itemField=key;
+      input.setAttribute('aria-label',label);
+      input.type=type;
+      input.value=values[key]??(key==='quantity'?'1':'');
+      if(key==='product'){input.maxLength=100;input.setAttribute('list','order-products');input.required=true;}
+      if(key==='quantity'){input.min='1';input.max='100000';input.required=true;}
+      if(key==='total')input.inputMode='decimal';
+      fields.append(labeled(label,input));
+    }
+    const rules=node('div',undefined,'stack');rules.dataset.itemRules='';
+    rules.append(...(values.rules??[]).map(ruleEditor));
+    const actions=node('div',undefined,'actions row');
+    const add=button('Adicionar material deste produto',()=>rules.append(ruleEditor()));
+    add.disabled=!getWorkspace().materials.length;
+    actions.append(add,button('Carregar materiais cadastrados',()=>{
+      const recipe=recipeFor(row.querySelector('[data-item-field=product]').value);
+      if(!recipe)return notify('Este produto ainda não tem materiais cadastrados.');
+      rules.replaceChildren(...recipe.rules.map(ruleEditor));
+    }),button('Remover produto',()=>{row.remove();combinedTotal();}));
+    row.append(fields,rules,actions);
+    return row;
+  }
+
+  function readExtraItems(){
+    return [...$('extra-order-items').children].map(row=>{
+      const value=key=>row.querySelector('[data-item-field='+key+']').value.trim();
+      return {product:value('product'),quantity:decimal(value('quantity')),
+        total:value('total')?decimal(value('total')):null,rules:readRules(row.querySelector('[data-item-rules]'))};
+    });
+  }
+  function combinedTotal(){
+    if(!$('extra-order-items').children.length){$('order-combined-total').textContent='';return;}
+    const first=order.elements.total.value.trim();
+    const values=[first?decimal(first):null,...readExtraItems().map(item=>item.total)];
+    $('order-combined-total').textContent=values.every(value=>Number.isFinite(value))?
+      'Total da encomenda: '+money.format(values.reduce((sum,value)=>sum+Math.round(value*100),0)/100):
+      'Preencha o valor total de cada produto para calcular o total da encomenda.';
+  }
+  $('add-order-item').addEventListener('click',()=>{
+    if($('extra-order-items').children.length>=29)return notify('Limite de 30 produtos por encomenda.');
+    $('extra-order-items').append(extraItem());combinedTotal();
+  });
+  order.addEventListener('input',combinedTotal);
+
   function newOrder(values = {}, existing) {
     editingOrder = existing;
     loadedRecipe = undefined;
     rulesEdited = false;
     const ws = getWorkspace();
     const products = new Map();
-    for (const name of [...ws.templates.map(item=>item.form.name),...ws.recipes.map(item=>item.product),...ws.orders.map(item=>item.product)]) {
+    for (const name of [...ws.templates.map(item=>item.form.name),...ws.recipes.map(item=>item.product),...ws.orders.flatMap(item=>orderItems(item).map(line=>line.product))]) {
       if (name) products.set(normalizeName(name),name);
     }
     $('order-products').replaceChildren(...[...products.values()].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(name => new Option(name)));
     order.reset();
+    $('extra-order-items').replaceChildren(...(existing?.items?.slice(1)??[]).map(extraItem));
     order.elements.reuse.checked = true;
     options(order.elements.status,Object.entries(statuses),existing?.status ?? 'progress');
     setupPaymentSelect(order.elements.payment);
+    const paymentState=existing?orderPayment(existing,ws.transactions):null;
+    order.elements.payment.disabled=Boolean(paymentState?.recorded);
+    if(paymentState?.recorded)order.elements.payment.value=paymentState.payment;
     $('order-title').textContent = existing ? 'Editar pedido' : 'Novo pedido';
     fields(order,{
       product:'',customer:'',quantity:1,total:'',orderDate:localDay(),dueDate:'',notes:'',payment:'pending',paymentMethod:'',...values
     });
+    if(paymentState?.recorded)order.elements.payment.value=paymentState.payment;
+    combinedTotal();
     $('order-customer').value = existing?.customerId ?? values.customerId ?? '';
     order.elements.customer.readOnly = Boolean($('order-customer').value);
-    $('order-rules').replaceChildren(...(existing?.rules ?? []).map(ruleEditor));
+    $('order-rules').replaceChildren(...(existing ? orderItems(existing)[0].rules : []).map(ruleEditor));
     $('add-rule').disabled = !ws.materials.length;
     $('order-material-hint').textContent = ws.materials.length
       ? 'O saldo é atualizado ao salvar. Use “por folha ou lote” para arredondar para lotes inteiros.'
@@ -171,7 +228,7 @@ export function setupOperations(getWorkspace, save, notify) {
 
   function openExisting(entry) {
     newOrder({
-      product:entry.product,customer:entry.customer,quantity:entry.quantity,total:entry.total ?? '',
+      product:orderItems(entry)[0].product,customer:entry.customer,quantity:orderItems(entry)[0].quantity,total:orderItems(entry)[0].total ?? '',
       orderDate:entry.orderDate,dueDate:entry.dueDate,notes:entry.notes,
       payment:entry.payment ?? 'unknown',paymentMethod:entry.paymentMethod ?? ''
     },entry);
@@ -240,26 +297,41 @@ export function setupOperations(getWorkspace, save, notify) {
     event.preventDefault();
     const input = new FormData(order);
     const rules = readRules();
+    const recordedPayment=editingOrder&&orderPayment(editingOrder,getWorkspace().transactions).recorded;
+    if(input.get('payment')==='partial'&&!recordedPayment){
+      return speakError('order-error','Salve o pedido com o status pendente e use Registrar pagamento para informar o valor parcial recebido.');
+    }
     const entry = {
       ...changed(editingOrder),product:input.get('product').trim(),customer:input.get('customer').trim(),customerId:$('order-customer').value,
       quantity:decimal(input.get('quantity')),status:input.get('status'),orderDate:input.get('orderDate'),
       stockDate:editingOrder?.stockDate ?? localDay(),dueDate:input.get('dueDate'),
-      payment:input.get('payment'),paymentMethod:input.get('paymentMethod').trim(),
+      payment:editingOrder&&orderPayment(editingOrder,getWorkspace().transactions).recorded ? orderPayment(editingOrder,getWorkspace().transactions).payment : input.get('payment'),paymentMethod:input.get('paymentMethod').trim(),
       total:input.get('total').trim() ? decimal(input.get('total')) : null,notes:input.get('notes').trim(),rules
     };
+    const extras=readExtraItems();
+    if(extras.length){
+      const items=[{product:entry.product,quantity:entry.quantity,total:entry.total,rules},...extras];
+      entry.items=items;
+      entry.total=items.every(item=>Number.isFinite(item.total))?
+        items.reduce((sum,item)=>sum+Math.round(item.total*100),0)/100:null;
+    }
     if (!operationalValidators.orders(entry)) {
       return speakError('order-error','Confira o produto, a quantidade, as datas e os valores dos materiais.');
     }
     const patch = {orders:[entry]};
-    if (input.has('reuse') && rules.length) {
-      patch.recipes = [{...changed(recipeFor(entry.product)),product:entry.product,rules}];
+    if (input.has('reuse')) {
+      const recipes=new Map();
+      for(const item of orderItems(entry)){
+        if(item.rules.length)recipes.set(normalizeName(item.product),{...changed(recipeFor(item.product)),product:item.product,rules:item.rules});
+      }
+      patch.recipes=[...recipes.values()];
     }
     $('agenda-month').value = entry.orderDate.slice(0,7);
     $('order-dialog').close();
     update(patch,() => {
-      if (!rules.length) return 'Pedido salvo sem baixa de materiais.';
+      if (!orderItems(entry).some(item=>item.rules.length)) return 'Pedido salvo sem baixa de materiais.';
       if (entry.status === 'canceled') return 'Pedido cancelado salvo. Estoque atualizado.';
-      const used = consumption(rules,entry.quantity);
+      const used = orderConsumption(entry);
       const low = inventory(getWorkspace()).filter(item=>used.has(item.id) && item.low);
       return low.length ? 'Pedido salvo. Estoque baixo: '+low.map(item=>item.name).join(', ')+'.' :
         'Pedido salvo. Estoque atualizado.';
@@ -293,20 +365,21 @@ export function setupOperations(getWorkspace, save, notify) {
 
   function orderCard(entry, stock) {
     const card = node('article',undefined,'order-card');
-    const lines = [entry.customer,pretty(entry.quantity)+' un.',entry.total === null ? '' : money.format(entry.total)].filter(Boolean);
+    const lines = [entry.customer,pretty(orderItems(entry).reduce((n,item)=>n+item.quantity,0))+' un.',entry.total === null ? '' : money.format(entry.total)].filter(Boolean);
     const details = [showDate(entry.orderDate)];
     if (entry.dueDate) details.push('Prazo '+showDate(entry.dueDate));
-    card.append(node('h3',entry.product),node('p',lines.join(' · '),'hint'),node('p',details.join(' · '),'hint'));
-    card.append(node('p',paymentLabel(entry.payment),'payment-tag'), ...(entry.paymentMethod ? [node('p',entry.paymentMethod,'hint')] : []));
+    card.append(node('h3',orderItems(entry).map(item=>item.product).join(' + ')),node('p',lines.join(' · '),'hint'),node('p',details.join(' · '),'hint'));
+    card.append(node('p',paymentLabel(orderPayment(entry,getWorkspace().transactions).payment),'payment-tag'), ...(entry.paymentMethod ? [node('p',entry.paymentMethod,'hint')] : []));
     if (entry.dueDate && entry.dueDate < localDay() && ['progress','approved'].includes(entry.status)) {
       card.append(node('p','Prazo vencido','form-error'));
     }
+    if(entry.items)card.append(node('p',entry.items.map(item=>pretty(item.quantity)+' × '+item.product).join(' · '),'hint'));
     if (entry.notes) card.append(node('p',entry.notes,'hint'));
     if (entry.status !== 'canceled') {
-      const amounts = consumption(entry.rules,entry.quantity);
+      const amounts = orderConsumption(entry);
       const low = stock.filter(item=>amounts.has(item.id) && item.low);
       if (low.length) card.append(node('p','Estoque baixo: '+low.map(item=>item.name).join(', '),'form-error'));
-      if (!entry.rules.length) card.append(node('p','Sem materiais vinculados','hint'));
+      if (!orderItems(entry).some(item=>item.rules.length)) card.append(node('p','Sem materiais vinculados','hint'));
     }
     const select = node('select');
     options(select,Object.entries(statuses),entry.status);
@@ -319,14 +392,15 @@ export function setupOperations(getWorkspace, save, notify) {
       update({orders:[{...entry,...changed(entry),status}]},'Status atualizado.');
     });
     const actions = node('div',undefined,'actions row');
-    actions.append(button('Editar pedido',()=>openExisting(entry)),button('Ficha da cliente',()=>{
+    actions.append(button('Registrar pagamento',()=>onPayment(entry)),button('Editar pedido',()=>openExisting(entry)),button('Ficha da cliente',()=>{
       if (!entry.customer) {
         openExisting(entry);
         order.elements.customer.focus();
         notify('Preencha e salve o nome da cliente antes de gerar a ficha.');
         return;
       }
-      previewClientDocument(entry,'Ficha do pedido');
+      const paid=orderPayment(entry,getWorkspace().transactions);
+      previewClientDocument({...entry,payment:paid.payment,paidAmount:paid.recorded?paid.paid/100:undefined},'Ficha do pedido');
     }));
     card.append(labeled('Mover para',select),actions);
     return card;

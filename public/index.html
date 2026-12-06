@@ -24,6 +24,7 @@
   <div class="sidebar-navigation" id="sidebar-navigation">
     <nav aria-label="Menu principal">
       <a href="#orcamento"><span class="nav-icon" aria-hidden="true">≋</span>Orçamento</a>
+      <a href="#financeiro"><span class="nav-icon" aria-hidden="true">$</span>Financeiro</a>
       <a href="#clientes"><span class="nav-icon" aria-hidden="true">♡</span>Clientes</a>
       <a href="#agenda"><span class="nav-icon" aria-hidden="true">▦</span>Agenda</a>
       <a href="#estoque"><span class="nav-icon" aria-hidden="true">◇</span>Estoque</a>
@@ -153,6 +154,17 @@
       </aside>
     </div>
   </section>
+  <section id="financeiro" class="view" hidden>
+    <header class="hero"><h1>Financeiro</h1><p>Acompanhe recebimentos, despesas e valores a receber.</p></header>
+    <div class="card agenda-tools"><label>Mês<input id="finance-month" type="month"></label><button class="button light" type="button" id="new-transaction">Novo lançamento</button></div>
+    <div id="finance-summary" class="finance-summary"></div>
+    <p class="hint">O caixa considera apenas os lançamentos registrados nas datas informadas. O saldo de caixa representa entradas menos saídas do mês.</p>
+    <h2 class="stock-heading">Valores a receber</h2>
+    <p id="receivables-total" class="hint"></p>
+    <div id="finance-receivables" class="stack"></div>
+    <h2 class="stock-heading">Lançamentos do mês</h2>
+    <div id="finance-ledger" class="stack"></div>
+  </section>
   <section id="clientes" class="view" hidden>
     <header class="hero"><h1>Clientes</h1><p>Guarde contatos, preferências e datas importantes e acompanhe os pedidos de cada cliente.</p></header>
     <div class="card agenda-tools">
@@ -229,6 +241,23 @@
     </div>
   </section>
 </main>
+<dialog id="transaction-dialog">
+  <form id="transaction-form">
+    <h2 id="transaction-title">Novo lançamento</h2>
+    <div class="fields">
+      <label>Tipo<select name="type"><option value="income">Recebimento</option><option value="expense">Despesa</option><option value="refund">Devolução à cliente</option></select></label>
+      <label>Valor (R$)<input name="amount" inputmode="decimal" required></label>
+      <label class="wide">Descrição<input name="description" maxlength="150" required></label>
+      <label>Data do lançamento<input name="date" type="date" required></label>
+      <label>Categoria<input name="category" maxlength="100" placeholder="Ex. Material, energia, venda"></label>
+      <label>Forma de pagamento<input name="method" maxlength="60" placeholder="Ex. Pix"></label>
+      <label>Pedido vinculado<select name="orderId"></select></label>
+    </div>
+    <p class="hint">Para pedidos antigos, registre os pagamentos anteriores com suas datas reais. O recebimento vinculado atualiza o saldo do pedido.</p>
+    <p id="transaction-error" class="form-error" role="alert" hidden></p>
+    <div class="actions row"><button class="button primary" type="submit">Salvar lançamento</button><button class="button light" type="button" data-close="transaction-dialog">Fechar</button></div>
+  </form>
+</dialog>
 <dialog id="customer-dialog">
   <form id="customer-form">
     <h2 id="customer-title">Cadastrar cliente</h2>
@@ -275,7 +304,7 @@
       <label>Cliente cadastrada<select id="order-customer"><option value="">Digitar sem cadastro</option></select></label>
       <label>Cliente<input name="customer" maxlength="100"></label>
       <label>Quantidade<input name="quantity" type="number" min="1" max="100000" required></label>
-      <label>Valor total (R$)<input name="total" inputmode="decimal"></label>
+      <label>Valor total deste produto (R$)<input name="total" inputmode="decimal"></label>
       <label>Data do pedido<input name="orderDate" type="date" required></label>
       <label>Prazo combinado<input name="dueDate" type="date"></label>
       <label>Status do pedido<select name="status"></select></label>
@@ -283,7 +312,7 @@
       <label class="wide">Forma de pagamento <span class="hint">(opcional)</span><input name="paymentMethod" maxlength="60" placeholder="Ex. Pix"></label>
       <label class="wide">Observações<textarea name="notes" maxlength="800" rows="2"></textarea></label>
     </div>
-    <h3>Materiais do pedido</h3>
+    <h3>Materiais do primeiro produto</h3>
     <p id="order-material-hint" class="hint">O saldo é atualizado ao salvar o pedido.</p>
     <p id="recipe-ready" class="hint" hidden></p>
     <div id="order-rules" class="stack"></div>
@@ -292,6 +321,11 @@
       <button type="button" class="button light" id="load-recipe" hidden>Carregar materiais do produto</button>
     </div>
     <label class="inline-check"><input type="checkbox" name="reuse"> Guardar este consumo para os próximos pedidos deste produto</label>
+    <h3>Outros produtos da encomenda</h3>
+    <p class="hint">Cada produto tem quantidade, valor total e materiais próprios. O app soma os valores em um único pedido.</p>
+    <div id="extra-order-items" class="stack"></div>
+    <button class="button light" id="add-order-item" type="button">Adicionar outro produto</button>
+    <p id="order-combined-total" class="hint"></p>
     <p class="form-error" id="order-error" role="alert" hidden></p>
     <div class="actions row">
       <button type="submit" class="button primary">Salvar pedido</button>

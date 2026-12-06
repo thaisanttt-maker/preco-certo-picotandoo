@@ -37,30 +37,29 @@ function renderDocument(order,title) {
 
   const table = element('table',undefined,'client-sheet-table');
   const headings = table.createTHead().insertRow();
-  const row = table.createTBody().insertRow();
-  const hasUnitPrice = Number.isFinite(order.unitPrice);
-  const values = [
-    ['Produto',order.product],
-    ['Qtd.',quantity.format(order.quantity)],
-    ...(hasUnitPrice ? [[order.approximateUnit ? 'Valor unitário aprox.' : 'Valor unitário',money.format(order.unitPrice)]] : []),
-    ['Total',Number.isFinite(order.total) ? money.format(order.total) : 'A combinar']
-  ];
-  for (const [label,value] of values) {
-    const th = element('th',label);
-    th.scope = 'col';
-    headings.append(th);
-    row.insertCell().textContent = value;
+  const hasUnitPrice = !order.items && Number.isFinite(order.unitPrice);
+  const labels=['Produto','Qtd.',...(hasUnitPrice?[order.approximateUnit?'Valor unitário aprox.':'Valor unitário']:[]),'Total'];
+  for(const label of labels){const th=element('th',label);th.scope='col';headings.append(th);}
+  const body=table.createTBody();
+  const items=order.items??[{product:order.product,quantity:order.quantity,total:order.total}];
+  for(const item of items){
+    const row=body.insertRow();
+    for(const value of [item.product,quantity.format(item.quantity),...(hasUnitPrice?[money.format(order.unitPrice)]:[]),
+      Number.isFinite(item.total)?money.format(item.total):'A combinar']){
+      row.insertCell().textContent=value;
+    }
   }
   sheet.append(table);
 
   if (Number.isFinite(order.total) && order.status !== 'canceled') {
     const total = Math.round(order.total * 100);
     const amounts = element('dl',undefined,'client-sheet-amounts');
-    const paid = {pending:0,half:Math.round(total / 2),paid:total}[order.payment];
+    const paid = Number.isFinite(order.paidAmount) ? Math.round(order.paidAmount*100) : {pending:0,half:Math.round(total / 2),paid:total}[order.payment];
     if (Number.isFinite(paid)) {
       amounts.append(detail('Valor pago',money.format(paid / 100)),
-        detail('Saldo a pagar',money.format((total - paid) / 100)));
+        detail('Saldo a pagar',money.format(Math.max(0,total - paid) / 100)));
     }
+    if(Number.isFinite(paid)&&paid>total)amounts.append(detail('Crédito da cliente',money.format((paid-total)/100)));
     amounts.append(detail('Valor total',money.format(total / 100)));
     sheet.append(amounts);
   }

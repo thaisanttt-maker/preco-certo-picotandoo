@@ -6,6 +6,8 @@ import {validCustomer} from './customers.js';
 
 import {validLayout} from './product-memory.js';
 
+import {validTransaction} from './finance.js';
+
 export const defaults = {
   name:'Adesivo de vinil branco', quantity:'50', unit:'sheet', registration:'yes',
   method:'confirmed', yield:'', width:'', height:'', usableWidth:'', usableHeight:'',
@@ -14,7 +16,7 @@ export const defaults = {
 };
 
 const pricingKeys = ['templates','history'];
-const optionalKeys = [...operationalKeys,'supplies','costSettings','customers','layouts'];
+const optionalKeys = [...operationalKeys,'supplies','costSettings','customers','layouts','transactions'];
 const keys = [...pricingKeys,...optionalKeys];
 const validPriceRecord = record => (record.client === undefined || validClient(record.client)) &&
   (record.production === undefined || validProduction(record.production)) && Object.keys(defaults).every(field =>
@@ -26,7 +28,7 @@ const validRecord = record => record && typeof record.id === 'string' && idPatte
 export function validData(value) {
   return value?.version === 1 && keys.every(key => {
     if (!Object.hasOwn(value,key)) return optionalKeys.includes(key);
-    const validator = {supplies:validSupply,costSettings:validCostSettings,customers:validCustomer,layouts:validLayout}[key] ?? operationalValidators[key] ?? validPriceRecord;
+    const validator = {supplies:validSupply,costSettings:validCostSettings,customers:validCustomer,layouts:validLayout,transactions:validTransaction}[key] ?? operationalValidators[key] ?? validPriceRecord;
     return Array.isArray(value[key]) && value[key].every(record => validRecord(record) && validator(record));
   });
 }

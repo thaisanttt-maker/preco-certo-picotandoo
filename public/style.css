@@ -228,3 +228,13 @@ dialog textarea{min-height:118px;margin-bottom:14px}
 #customers-list,#customer-history{margin-top:18px}
 #customer-dialog{max-height:90vh;overflow:auto}
 #customer-form textarea{min-height:72px}
+
+.finance-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-block:18px}
+.finance-summary strong{font-size:1.3rem;color:var(--wine);overflow-wrap:anywhere}
+#finance-ledger,#finance-receivables{margin-top:12px}
+#transaction-dialog{max-height:90vh;overflow:auto}
+#extra-order-items{margin-block:12px}
+#extra-order-items .fields{margin-bottom:10px}
+#order-combined-total{margin-top:12px;font-weight:700}
+@media(max-width:1050px){.finance-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:380px){.finance-summary{grid-template-columns:1fr}}

@@ -2,6 +2,7 @@ import {quote} from './pricing.js';
 import {defaults, mergeData, validData} from './data.js';
 import {setupOperations} from './agenda.js';
 import {setupCustomers} from './customers.js';
+import {setupFinance} from './finance.js';
 import {productKey,rememberedLayout} from './product-memory.js';
 import {setupProductionEditor} from './production-editor.js';
 import {validProduction} from './production.js';
@@ -169,7 +170,7 @@ document.addEventListener('keydown',event=>{
 });
 
 function openView() {
-  const routes = ['orcamento','clientes','agenda','estoque','insumos','fichas','historico','dados'];
+  const routes = ['orcamento','clientes','financeiro','agenda','estoque','insumos','fichas','historico','dados'];
   const active = routes.includes(location.hash.slice(1)) ? location.hash.slice(1) : routes[0];
   for (const id of routes) $(id).hidden = id !== active;
   for (const link of document.querySelectorAll('nav a')) {
@@ -178,6 +179,7 @@ function openView() {
   }
   if (active === 'fichas' || active === 'historico') renderLists();
   if (active === 'agenda' || active === 'estoque') operations.render();
+  if (active === 'financeiro') finance.render();
   if (active === 'clientes') customers.render();
   if (active === 'agenda') customers.refreshSelectors();
   if (active === 'insumos') productionEditor.renderCatalog();
@@ -324,6 +326,7 @@ async function sync(announce = false) {
     renderLists();
     operations.render();
     customers.render();
+    finance.render();
     productionEditor.renderCatalog();
     refreshNewQuoteCosts();
     updateCloud(persisted ? 'Dados sincronizados com sua conta.' :
@@ -422,6 +425,7 @@ $('import').addEventListener('change', async event => {
     const persisted = persist();
     operations.render();
     customers.render();
+    finance.render();
     productionEditor.renderCatalog();
     refreshNewQuoteCosts();
     notify(persisted ? 'Dados importados.' : 'Dados abertos. O navegador falhou ao salvar a cópia local.');
@@ -441,7 +445,11 @@ function savePatch(patch) {
   queueSync();
   return saved;
 }
-const operations = setupOperations(() => workspace,savePatch,notify);
+const operations = setupOperations(() => workspace,savePatch,notify,entry=>finance.open(null,entry));
+const finance=setupFinance({getWorkspace:()=>workspace,save:savePatch,notify,changed:()=>{
+  operations.render();
+  customers.render();
+}});
 const customers = setupCustomers({
  getWorkspace:()=>workspace,save:savePatch,notify,
  newOrder:(entry,customer)=>{
