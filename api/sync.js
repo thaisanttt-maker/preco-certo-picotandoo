@@ -1,5 +1,5 @@
 import {createHash, timingSafeEqual} from 'node:crypto';
-import {get, put, BlobPreconditionFailedError} from '@vercel/blob';
+import {get, head, put, BlobNotFoundError, BlobPreconditionFailedError} from '@vercel/blob';
 import {mergeData, validData} from '../public/data.js';
 
 const filename = 'preco-certo-workspace-v1.json';
@@ -20,8 +20,16 @@ export default async function handler(req, res) {
   if (!validData(input) || Buffer.byteLength(JSON.stringify(input)) > limit) return res.status(400).end();
 
   for (let attempt = 0; attempt < 3; attempt++) {
-    const current = await get(filename, {access:'private', useCache:false});
-    if (current && current.statusCode !== 200) return res.status(503).end();
+    let metadata;
+    try {
+      metadata = await head(filename);
+    } catch (error) {
+      if (!(error instanceof BlobNotFoundError)) throw error;
+    }
+    const current = metadata ? await get(metadata.url, {access:'private', useCache:false}) : null;
+    if (metadata && (!current || current.statusCode !== 200 || !metadata.etag)) {
+      return res.status(503).end();
+    }
     const previous = current ? await new Response(current.stream).json() : {version:1,templates:[],history:[]};
     const merged = mergeData(previous, input);
     const content = JSON.stringify(merged);
@@ -31,7 +39,7 @@ export default async function handler(req, res) {
     try {
       await put(filename, content, {
         access:'private', contentType:'application/json', addRandomSuffix:false,
-        allowOverwrite:Boolean(current), ...(current ? {ifMatch:current.blob.etag} : {})
+        allowOverwrite:Boolean(current), ...(current ? {ifMatch:metadata.etag} : {})
       });
       return res.json(merged);
     } catch (error) {
