@@ -137,6 +137,34 @@ function renderQuote() {
   $('calculation-note').textContent = estimate ? 'Estimativa em grade retangular. Confira o encaixe e as marcas no Silhouette Studio antes de fechar o pedido.' : '';
 }
 
+const menuToggle = document.querySelector('.menu-toggle');
+let focusViewHeading = false;
+function closeMobileMenu() {
+  menuToggle.setAttribute('aria-expanded','false');
+}
+menuToggle.addEventListener('click',()=>{
+  menuToggle.setAttribute('aria-expanded',String(menuToggle.getAttribute('aria-expanded')!=='true'));
+});
+document.querySelector('.sidebar').addEventListener('click',event=>{
+  const link = event.target.closest('a[href^="#"]');
+  if (!link) return;
+  focusViewHeading = menuToggle.getAttribute('aria-expanded') === 'true';
+  closeMobileMenu();
+  if (focusViewHeading && link.hash === location.hash) focusHeading($(link.hash.slice(1)));
+});
+
+function focusHeading(view) {
+  focusViewHeading = false;
+  const heading = view.querySelector('h1');
+  heading.tabIndex = -1;
+  heading.focus({preventScroll:true});
+}
+document.addEventListener('keydown',event=>{
+  if (event.key !== 'Escape' || menuToggle.getAttribute('aria-expanded') !== 'true') return;
+  closeMobileMenu();
+  menuToggle.focus();
+});
+
 function openView() {
   const routes = ['orcamento','agenda','estoque','insumos','fichas','historico','dados'];
   const active = routes.includes(location.hash.slice(1)) ? location.hash.slice(1) : routes[0];
@@ -148,6 +176,8 @@ function openView() {
   if (active === 'fichas' || active === 'historico') renderLists();
   if (active === 'agenda' || active === 'estoque') operations.render();
   if (active === 'insumos') productionEditor.renderCatalog();
+  closeMobileMenu();
+  if (focusViewHeading) focusHeading($(active));
   window.scrollTo(0,0);
 }
 

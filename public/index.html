@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#542438">
+  <meta name="theme-color" content="#fff4f5">
   <meta name="apple-mobile-web-app-title" content="Preço Certo">
   <link rel="apple-touch-icon" href="icon.png">
   <link rel="icon" href="icon.png">
@@ -12,17 +12,50 @@
   <script type="module" src="app.js"></script>
 </head>
 <body>
-<header class="bar">
-  <div class="frame mast">
-    <a class="brand" href="#orcamento"><span class="mark" aria-hidden="true">✿</span><span>Preço Certo<small>PICOTANDOO</small></span></a>
+<header class="sidebar">
+  <div class="sidebar-top">
+    <a class="brand" href="#orcamento" aria-label="Picotandoo · Preço Certo">
+      <span class="brand-art"><img src="brand/picotandoo.webp" alt="Logo da Picotandoo" width="1254" height="1254"></span>
+      <span class="brand-name">Preço Certo</span>
+    </a>
+    <button class="menu-toggle" type="button" aria-controls="sidebar-navigation" aria-expanded="false">
+      <span class="menu-bars" aria-hidden="true"></span>Menu
+    </button>
+  </div>
+  <div class="sidebar-navigation" id="sidebar-navigation">
     <nav aria-label="Menu principal">
-      <a href="#orcamento">Orçamento</a><a href="#agenda">Agenda</a><a href="#estoque">Estoque</a><a href="#insumos">Meus insumos</a><a href="#fichas">Fichas</a><a href="#historico">Histórico</a><a href="#dados">Meus dados</a>
+      <a href="#orcamento"><span class="nav-icon" aria-hidden="true">≋</span>Orçamento</a>
+      <a href="#agenda"><span class="nav-icon" aria-hidden="true">▦</span>Agenda</a>
+      <a href="#estoque"><span class="nav-icon" aria-hidden="true">◇</span>Estoque</a>
+      <a href="#insumos"><span class="nav-icon" aria-hidden="true">◫</span>Meus insumos</a>
+      <a href="#fichas"><span class="nav-icon" aria-hidden="true">▤</span>Fichas técnicas</a>
+      <a href="#historico"><span class="nav-icon" aria-hidden="true">◷</span>Histórico</a>
+      <a href="#dados"><span class="nav-icon" aria-hidden="true">⚙︎</span>Meus dados</a>
     </nav>
+    <footer class="sidebar-contact" aria-label="Contatos da Picotandoo">
+      <a href="https://wa.me/5571981273268" target="_blank" rel="noopener noreferrer">
+        <span>WhatsApp</span><strong>(71) 98127-3268</strong>
+      </a>
+      <a href="https://www.instagram.com/picotandoo/" target="_blank" rel="noopener noreferrer">
+        <span>Instagram</span><strong>@picotandoo</strong>
+      </a>
+    </footer>
   </div>
 </header>
 <main class="frame">
   <section id="orcamento" class="view">
-    <header class="hero"><h1>Novo orçamento</h1><p>Calcule seus custos e saia com o preço pronto para enviar.</p><button class="button light new-quote" type="button" id="new-quote">Começar novo orçamento</button></header>
+    <header class="hero hero-feature">
+      <div class="hero-copy">
+        <h1>Novo orçamento</h1>
+        <p>Calcule os custos e prepare o orçamento da sua cliente.</p>
+        <button class="button light new-quote" type="button" id="new-quote">Começar novo orçamento</button>
+      </div>
+      <div class="hero-art">
+        <span class="tiny-bee bee-upper" aria-hidden="true"></span>
+        <img class="ana-portrait" src="brand/ana-tesoura.webp" alt="Ana, mascote da Picotandoo, com sua tesoura rosa" width="1086" height="1448">
+        <span class="tiny-bee bee-lower" aria-hidden="true"></span>
+      </div>
+    </header>
     <div class="layout">
       <form class="stack" id="calculator" novalidate autocomplete="off">
         <section class="card">
@@ -146,7 +179,13 @@
     <div class="stack" id="receipts-list"></div>
   </section>
   <section id="insumos" class="view" hidden>
-    <header class="hero"><h1>Meus insumos</h1><p>Cadastre os custos que você usa nas precificações.</p></header>
+    <header class="hero hero-feature hero-catalog">
+      <div class="hero-copy"><h1>Meus insumos</h1><p>Cadastre os custos que você usa nas precificações.</p></div>
+      <div class="hero-art">
+        <span class="tiny-bee bee-upper" aria-hidden="true"></span>
+        <img class="ana-portrait" src="brand/ana-cha.webp" alt="Ana com uma xícara de chá" width="1086" height="1448" loading="lazy">
+      </div>
+    </header>
     <section class="card narrow cost-settings">
       <h2>Hora de trabalho e impressão</h2>
       <form id="cost-settings-form" autocomplete="off">
