@@ -58,7 +58,9 @@
         <section class="card">
           <h2>Detalhes do pedido</h2>
           <div class="fields">
-            <label class="wide">Produto<input name="name" maxlength="100" required></label>
+            <label class="wide">Produto<input name="name" list="saved-product-names" maxlength="100" required></label>
+            <datalist id="saved-product-names"></datalist>
+            <p id="product-memory-note" class="hint wide" role="status" hidden></p>
             <label>Quantidade<input name="quantity" inputmode="numeric"></label>
             <label>Tipo de produção<select name="unit"><option value="sheet">Em folha A4</option><option value="piece">Por unidade ou kit</option></select></label>
           </div>

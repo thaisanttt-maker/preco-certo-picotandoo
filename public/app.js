@@ -2,6 +2,7 @@ import {quote} from './pricing.js';
 import {defaults, mergeData, validData} from './data.js';
 import {setupOperations} from './agenda.js';
 import {setupCustomers} from './customers.js';
+import {productKey,rememberedLayout} from './product-memory.js';
 import {setupProductionEditor} from './production-editor.js';
 import {validProduction} from './production.js';
 import {localDay, validClient} from './operations.js';
@@ -219,7 +220,39 @@ function buildRecord(record, isTemplate) {
   return wrapper;
 }
 
+function renderProductChoices() {
+ const names = new Map();
+ for (const row of workspace.templates) names.set(productKey(row.form.name),row.form.name);
+ for (const row of workspace.layouts) if(!names.has(productKey(row.product))) names.set(productKey(row.product),row.product);
+ $('saved-product-names').replaceChildren(...[...names.values()].map(name=>new Option(name)));
+}
+
+function applyRememberedProduct() {
+ const name = form.elements.name.value;
+ const quantity = form.elements.quantity.value;
+ const template = workspace.templates.find(row=>productKey(row.form.name)===productKey(name));
+ if(template){
+   activeTemplate=template.id;
+   $('save-template').textContent='Atualizar ficha do produto';
+   followingCosts={};
+   loadForm({...template.form,quantity},template.production);
+ }
+ const layout = rememberedLayout(workspace,name);
+ if(layout){
+   if(!$('auto-materials').checked){
+     form.elements.unit.value='sheet';
+     form.elements.method.value='confirmed';
+     form.elements.yield.value=String(layout.yield);
+   } else productionEditor.applyRememberedYield(layout);
+ }
+ $('product-memory-note').hidden=!layout&&!template;
+ $('product-memory-note').textContent=layout ?
+   'Rendimento confirmado salvo: '+layout.yield+' peças por folha A4.' : template ? 'Ficha cadastrada carregada para este produto.' : '';
+ renderQuote();
+}
+
 function renderLists() {
+  renderProductChoices();
   for (const [element, records, isTemplate, emptyText] of [
     [$('templates'),workspace.templates,true,'As fichas que você salvar aparecem aqui.'],
     [$('history'),workspace.history,false,'Seus orçamentos salvos aparecem aqui.']
@@ -248,7 +281,17 @@ function saveRecord(type, id) {
     if (!validClient(client)) return notify('Confira a data do pedido e os dados da ficha.');
     record.client = client;
   }
-  workspace = mergeData(workspace,{...empty,[type]:[record]});
+  const data = record.form;
+  let layouts=[];
+  if(type==='templates' && data.unit==='sheet' && data.method==='confirmed' && !production.materialsEnabled){
+    const count=Number(data.yield);
+    if(Number.isSafeInteger(count)&&count>0){
+      const previous=rememberedLayout(workspace,data.name);
+      layouts=[{id:previous?.id??crypto.randomUUID(),updated:Math.max(Date.now(),(previous?.updated??0)+1),product:data.name,yield:count}];
+    }
+  }
+  workspace = mergeData(workspace,{...empty,[type]:[record],layouts});
+  renderProductChoices();
   const persisted = persist();
   notify(persisted ? (type === 'templates' ? 'Ficha salva.' : 'Orçamento salvo no histórico.') :
     'O navegador não conseguiu salvar. Exporte seus dados para guardá-los.');
@@ -386,6 +429,7 @@ $('import').addEventListener('change', async event => {
   } catch { notify('Escolha uma cópia JSON válida exportada pelo Ateliê Picotandoo.'); }
   event.target.value = '';
 });
+form.elements.name.addEventListener('change',applyRememberedProduct);
 form.addEventListener('input',renderQuote);
 form.addEventListener('submit',event => event.preventDefault());
 window.addEventListener('hashchange',openView);
@@ -473,6 +517,7 @@ $('apply-cost-settings').addEventListener('click',()=>{
   if (values.hour === '' && values.print === '') notify('Cadastre a hora e a impressão em Meus insumos.');
 });
 newQuote();
+renderProductChoices();
 openView();
 checkCloud();
 if (toast) notify(toast);

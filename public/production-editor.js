@@ -72,6 +72,13 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
     return supply?.impression || readCostSettings().print;
   }
 
+  function applyRememberedYield(layout) {
+    const candidates=[...list.children].filter(row=>get(row,'useUnit').value==='sheet');
+    const vinyl=candidates.filter(row=>/vinil/i.test(get(row,'name').value));
+    const selected=vinyl.length===1 ? vinyl : candidates.length===1 ? candidates : [];
+    for(const row of selected)get(row,'yield').value=String(layout.yield);
+  }
+
   function applyPrintSettings() {
     for (const row of list.children) {
       if (get(row,'useUnit').value !== 'sheet') continue;
@@ -368,5 +375,5 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
   form.elements.pieceCost.addEventListener('input',()=>{if (!$('auto-materials').checked) manualMaterial=form.elements.pieceCost.value;});
   form.elements.minutes.addEventListener('input',()=>{if (!$('auto-time').checked) manualMinutes=form.elements.minutes.value;});
 
-  return {read,load,reflect,manualValues,renderCatalog,readCostSettings,applyPrintSettings};
+  return {read,load,reflect,manualValues,renderCatalog,readCostSettings,applyPrintSettings,applyRememberedYield};
 }

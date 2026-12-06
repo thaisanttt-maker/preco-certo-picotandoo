@@ -148,6 +148,7 @@ export function setupOperations(getWorkspace, save, notify) {
     }
     $('order-products').replaceChildren(...[...products.values()].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(name => new Option(name)));
     order.reset();
+    order.elements.reuse.checked = true;
     options(order.elements.status,Object.entries(statuses),existing?.status ?? 'progress');
     setupPaymentSelect(order.elements.payment);
     $('order-title').textContent = existing ? 'Editar pedido' : 'Novo pedido';
@@ -250,8 +251,7 @@ export function setupOperations(getWorkspace, save, notify) {
       return speakError('order-error','Confira o produto, a quantidade, as datas e os valores dos materiais.');
     }
     const patch = {orders:[entry]};
-    if (input.has('reuse')) {
-      if (!rules.length) return speakError('order-error','Adicione um material para guardar o consumo deste produto.');
+    if (input.has('reuse') && rules.length) {
       patch.recipes = [{...changed(recipeFor(entry.product)),product:entry.product,rules}];
     }
     $('agenda-month').value = entry.orderDate.slice(0,7);
