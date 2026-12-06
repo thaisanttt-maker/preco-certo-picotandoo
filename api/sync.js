@@ -1,10 +1,10 @@
-import {createHash, timingSafeEqual} from 'node:crypto';
+import {keyAuthorized,sameOrigin,session} from '../lib/auth.js';
 import {get, head, put, BlobNotFoundError, BlobPreconditionFailedError} from '@vercel/blob';
 import {mergeData, validData} from '../public/data.js';
 
 const filename = 'preco-certo-workspace-v1.json';
 const limit = 900_000;
-const digest = key => createHash('sha256').update(key).digest();
+
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -14,8 +14,8 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).end();
   if (!available) return res.status(503).end();
   const authorization = String(req.headers.authorization ?? '');
-  if (!/^Bearer [\w-]{43}$/.test(authorization) ||
-      !timingSafeEqual(digest(authorization.slice(7)), Buffer.from(hash,'hex'))) return res.status(401).end();
+  const bearer=authorization.startsWith('Bearer ')&&keyAuthorized(authorization.slice(7));
+  if (!bearer && (!sameOrigin(req)||!await session(req))) return res.status(401).end();
   const input = req.body;
   if (!validData(input) || Buffer.byteLength(JSON.stringify(input)) > limit) return res.status(400).end();
 

@@ -230,7 +230,7 @@ function renderLists() {
 }
 
 function queueSync() {
-  if (!key || !cloudAvailable) return;
+  if (!cloudAvailable) return;
   clearTimeout(pendingSync);
   pendingSync = setTimeout(() => sync(),350);
 }
@@ -252,7 +252,7 @@ function saveRecord(type, id) {
 }
 
 async function sync(announce = false) {
-  if (!key || !cloudAvailable) return false;
+  if (!cloudAvailable) return false;
   if (saving) { syncAgain = true; return false; }
   saving = true;
   const syncingKey = key;
@@ -260,14 +260,12 @@ async function sync(announce = false) {
   try {
     const response = await fetch('/api/sync',{
       method:'POST',
-      headers:{'Content-Type':'application/json',Authorization:'Bearer ' + syncingKey},
+      headers:{'Content-Type':'application/json'},
       body:JSON.stringify(workspace)
     });
     if (key !== syncingKey) return false;
     if (response.status === 401) {
-      key = '';
-      try { localStorage.removeItem(cloudKey); } catch {}
-      updateCloud('Chave incorreta. Confira o arquivo com a sua chave.');
+      location.replace('/login.html');
       return false;
     }
     if (!response.ok) throw new Error('Falha de sincronização');
@@ -280,7 +278,7 @@ async function sync(announce = false) {
     operations.render();
     productionEditor.renderCatalog();
     refreshNewQuoteCosts();
-    updateCloud(persisted ? 'Dados sincronizados. Use a mesma chave no outro dispositivo.' :
+    updateCloud(persisted ? 'Dados sincronizados com sua conta.' :
       'Dados sincronizados. O navegador falhou ao salvar a cópia local.');
     if (announce) notify('Dados sincronizados.');
     return true;
@@ -295,17 +293,18 @@ async function sync(announce = false) {
 
 function updateCloud(message) {
   $('cloud-description').textContent = message;
-  $('connect-cloud').disabled = !cloudAvailable || Boolean(key);
+  $('connect-cloud').disabled = true;
   $('cloud-key').disabled = !cloudAvailable || Boolean(key);
-  for (const id of ['sync-cloud','copy-key','disconnect-cloud']) $(id).disabled = !key;
+  $('sync-cloud').disabled = !cloudAvailable;
+  for (const id of ['copy-key','disconnect-cloud']) $(id).disabled = true;
 }
 
 async function checkCloud() {
   try { cloudAvailable = (await fetch('/api/sync',{method:'HEAD',cache:'no-store'})).status === 204; }
   catch { cloudAvailable = false; }
-  updateCloud(cloudAvailable ? 'Conecte com a sua chave para sincronizar fichas e orçamentos.' :
+  updateCloud(cloudAvailable ? 'Sua conta sincroniza os dados entre seus dispositivos.' :
     'Sincronização indisponível. Use a cópia de segurança para transferir seus dados.');
-  if (key && cloudAvailable) sync();
+  if (cloudAvailable) sync();
 }
 
 async function copyText(text) {
@@ -385,7 +384,7 @@ form.addEventListener('input',renderQuote);
 form.addEventListener('submit',event => event.preventDefault());
 window.addEventListener('hashchange',openView);
 window.addEventListener('online',checkCloud);
-window.addEventListener('focus',() => { if (key) sync(); });
+window.addEventListener('focus',() => { if (cloudAvailable) sync(); });
 function savePatch(patch) {
   workspace = mergeData(workspace,{...empty,...patch});
   const saved = persist();

@@ -1,0 +1,10 @@
+body{padding:0;background:linear-gradient(145deg,#fff8fa,#ffe8ee);min-height:100vh}
+.login-shell{width:min(980px,calc(100% - 30px));margin:40px auto}
+.login-banner{display:block;width:100%;height:auto;border-radius:20px;border:1px solid var(--line)}
+.login-card{width:min(460px,100%);margin:22px auto}
+.login-card h1{font:700 2rem/1.15 Georgia,serif;color:var(--dark);margin:0 0 10px}
+.login-card form{display:grid;gap:13px;margin-top:20px}
+#setup-fields label{margin-bottom:13px}
+#setup-toggle{margin-top:14px;width:100%}
+#login-status{margin-top:12px}
+@media(max-width:500px){.login-shell{margin:15px auto}.login-card h1{font-size:1.7rem}}

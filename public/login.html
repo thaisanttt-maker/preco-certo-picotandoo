@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#fff4f5">
+<title>Entrar · Ateliê Picotandoo</title>
+<link rel="icon" href="icon.png"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="login.css">
+<script type="module" src="login.js"></script>
+</head>
+<body>
+<main class="login-shell">
+<img class="login-banner" src="brand/papelaria-criativa.webp" alt="Picotandoo · Papelaria criativa" width="1800" height="600">
+<section class="card login-card">
+<h1>Seu ateliê, organizado.</h1>
+<p id="login-description" class="hint">Entre para acessar seus orçamentos, pedidos e insumos.</p>
+<form id="login-form">
+<label>E-mail<input name="email" type="email" autocomplete="username" maxlength="254" required></label>
+<label>Senha<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+<div id="setup-fields" hidden>
+<label>Confirme a senha<input name="confirmation" type="password" autocomplete="new-password" maxlength="128"></label>
+<label>Chave de acesso<input name="key" type="password" autocomplete="off" maxlength="43"></label>
+<p class="hint">Use a chave do arquivo Chave_Preco_Certo.txt que você recebeu para sincronizar seus dispositivos. Crie uma senha com pelo menos 12 caracteres.</p>
+</div>
+<p id="login-error" class="form-error" role="alert" hidden></p>
+<button id="login-submit" class="button primary" type="submit">Entrar</button>
+</form>
+<button id="setup-toggle" class="button light" type="button" hidden>Criar meu acesso</button>
+<p id="login-status" class="hint" role="status"></p>
+</section>
+</main>
+</body></html>

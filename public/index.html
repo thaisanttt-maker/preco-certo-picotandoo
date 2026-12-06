@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="checking-session">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -9,7 +9,7 @@
   <link rel="icon" href="icon.png">
   <title>Ateliê Picotandoo</title>
   <link rel="stylesheet" href="style.css">
-  <script type="module" src="app.js"></script>
+  <script type="module" src="session.js"></script>
 </head>
 <body>
 <header class="sidebar">
@@ -31,6 +31,7 @@
       <a href="#historico"><span class="nav-icon" aria-hidden="true">◷</span>Histórico</a>
       <a href="#dados"><span class="nav-icon" aria-hidden="true">⚙︎</span>Meus dados</a>
     </nav>
+    <button id="logout" class="button light" type="button">Sair da conta</button>
     <footer class="sidebar-contact" aria-label="Contatos da Picotandoo">
       <a href="https://wa.me/5571981273268" target="_blank" rel="noopener noreferrer">
         <span>WhatsApp</span><strong>(71) 98127-3268</strong>
@@ -204,8 +205,8 @@
       <h2>Sincronizar dispositivos</h2>
       <p class="hint" id="cloud-description">Verificando a sincronização…</p>
       <div class="actions row"><button class="button light" id="sync-cloud">Sincronizar agora</button></div>
-      <label class="key-label">Chave de sincronização<input id="cloud-key" type="password" spellcheck="false" autocomplete="off" placeholder="Cole a mesma chave nos dois dispositivos"></label>
-      <div class="actions row"><button class="button light" id="connect-cloud">Conectar com a chave</button><button class="button light" id="copy-key">Copiar chave</button><button class="button light" id="disconnect-cloud">Desconectar</button></div>
+      <label hidden class="key-label">Chave de sincronização<input id="cloud-key" type="password" spellcheck="false" autocomplete="off" placeholder="Cole a mesma chave nos dois dispositivos"></label>
+      <div class="actions row"><button hidden class="button light" id="connect-cloud">Conectar com a chave</button><button hidden class="button light" id="copy-key">Copiar chave</button><button hidden class="button light" id="disconnect-cloud">Desconectar</button></div>
     </div>
     <div class="card narrow backup">
       <h2>Cópia de segurança</h2>

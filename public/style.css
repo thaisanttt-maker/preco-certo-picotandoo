@@ -221,3 +221,6 @@ dialog textarea{min-height:118px;margin-bottom:14px}
 .new-quote,.apply-costs{margin-top:12px}
 .cost-settings{margin-bottom:18px}
 .cost-settings .hint{margin:10px 0}
+
+.checking-session body{visibility:hidden}
+#logout{margin:16px 10px}
