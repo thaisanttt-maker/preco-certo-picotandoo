@@ -378,7 +378,7 @@ $('import').addEventListener('change', async event => {
     refreshNewQuoteCosts();
     notify(persisted ? 'Dados importados.' : 'Dados abertos. O navegador falhou ao salvar a cópia local.');
     queueSync();
-  } catch { notify('Escolha uma cópia JSON válida exportada pelo Preço Certo.'); }
+  } catch { notify('Escolha uma cópia JSON válida exportada pelo Ateliê Picotandoo.'); }
   event.target.value = '';
 });
 form.addEventListener('input',renderQuote);
