@@ -1,4 +1,4 @@
-import {blankProduction,bases,conversion,decimal,measures,processes,validSupply} from './production.js';
+import {blankProduction,bases,conversion,costSettingsId,decimal,measures,processes,validCostSettings,validSupply} from './production.js';
 import {localDay} from './operations.js';
 
 const $ = id => document.getElementById(id);
@@ -8,7 +8,7 @@ const formMoney = new Intl.NumberFormat('pt-BR',{useGrouping:false,minimumFracti
 const materialSeed = {supplyId:'',name:'',price:'',size:'',purchaseUnit:'sheet',useUnit:'sheet',
   yield:'',impression:'',amount:'1'};
 const stepSeed = {process:'art',basis:'order',minutes:'',sheetId:''};
-const supplySeed = {name:'',category:'',price:'',size:'',purchaseUnit:'sheet',supplier:'',priceDate:''};
+const supplySeed = {name:'',category:'',price:'',size:'',purchaseUnit:'sheet',supplier:'',priceDate:'',impression:''};
 
 function node(tag,text,className) {
   const el = document.createElement(tag);
@@ -51,15 +51,34 @@ function field(label,key,value,entries,decimalInput = true) {
 const get = (row,key) => row.querySelector('[data-key="'+key+'"]');
 const readFields = (row,shape) => Object.fromEntries(Object.keys(shape).map(key=>[key,get(row,key).value.trim()]));
 
-export function setupProductionEditor({form,getWorkspace,saveSupply,notify,change}) {
+export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSettings,notify,change}) {
   const list = $('production-materials');
   const steps = $('production-steps');
   const supplyForm = $('supply-form');
   const quantityControl = $('materials-quantity');
+  const settingsForm = $('cost-settings-form');
+  let editingSettings = false;
   let editingSupply;
   let editedPriceDate = false;
   let manualMaterial = '';
   let manualMinutes = '';
+
+  function readCostSettings() {
+    return getWorkspace().costSettings.find(item=>item.id===costSettingsId) ?? {hour:'',print:''};
+  }
+
+  function catalogImpression(supply) {
+    return supply?.impression || readCostSettings().print;
+  }
+
+  function applyPrintSettings() {
+    for (const row of list.children) {
+      if (get(row,'useUnit').value !== 'sheet') continue;
+      const supply = getWorkspace().supplies.find(item=>item.id===get(row,'supplyId').value);
+      const rate = catalogImpression(supply);
+      if (rate !== '') get(row,'impression').value = rate;
+    }
+  }
 
   function supplyChoices(row) {
     const select = get(row,'supplyId');
@@ -84,12 +103,15 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,notify,chang
     const supply = getWorkspace().supplies.find(item=>item.id===id);
     if (!supply) return;
     for (const key of ['name','price','size','purchaseUnit']) get(row,key).value = supply[key];
+    if (supply.purchaseUnit === 'sheet') {
+      get(row,'impression').value = catalogImpression(supply);
+    }
     syncMaterial(row);
     change();
   }
 
   function materialRow(values = {}) {
-    const data = {...materialSeed,...values};
+    const data = {...materialSeed,impression:readCostSettings().print,...values};
     const row = node('div',undefined,'production-row');
     row.dataset.id = values.id ?? crypto.randomUUID();
     row.dataset.supply = data.supplyId;
@@ -209,6 +231,10 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,notify,chang
   }
 
   function renderCatalog() {
+    if (!editingSettings) {
+      const settings = readCostSettings();
+      for (const key of ['hour','print']) settingsForm.elements[key].value = settings[key];
+    }
     for (const row of list.children) supplyChoices(row);
     const items = getWorkspace().supplies;
     const target = $('supplies-list');
@@ -219,6 +245,9 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,notify,chang
         node('p',item.category+' · '+money.format(decimal(item.price))+' por '+item.size+' ('+measures[item.purchaseUnit]+')','hint'),
         node('p',money.format(decimal(item.price)/decimal(item.size))+' por '+measures[item.purchaseUnit].toLocaleLowerCase('pt-BR')+
           ' · Preço de '+item.priceDate.split('-').reverse().join('/')+(item.supplier ? ' · '+item.supplier : ''),'hint'));
+      if (item.purchaseUnit === 'sheet' && item.impression) {
+        content.append(node('p','Impressão deste papel: '+money.format(decimal(item.impression))+' por folha','hint'));
+      }
       card.append(content,action('Editar cadastro',()=>openSupply(item)));
       return card;
     }));
@@ -231,23 +260,42 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,notify,chang
     $('supply-title').textContent = item ? 'Editar insumo' : 'Cadastrar insumo';
     const values = item ?? {...supplySeed,priceDate:localDay()};
     optionList(supplyForm.elements.purchaseUnit,Object.entries(measures),values.purchaseUnit);
-    for (const key of Object.keys(supplySeed)) supplyForm.elements[key].value = values[key];
+    for (const key of Object.keys(supplySeed)) supplyForm.elements[key].value = values[key] ?? '';
     $('supply-error').hidden = true;
     renderSupplyCost();
     $('supply-dialog').showModal();
   }
 
   function readSupply() {
-    return Object.fromEntries(Object.keys(supplySeed).map(key=>[key,supplyForm.elements[key].value.trim()]));
+    const result = Object.fromEntries(Object.keys(supplySeed).map(key=>[key,supplyForm.elements[key].value.trim()]));
+    if (result.purchaseUnit !== 'sheet') result.impression = '';
+    return result;
   }
 
   function renderSupplyCost() {
     const {price,size,purchaseUnit} = readSupply();
+    $('supply-print-label').hidden = purchaseUnit !== 'sheet';
     const cost = decimal(price) / decimal(size);
     $('supply-unit-cost').textContent = Number.isFinite(cost) ?
       'Custo por '+measures[purchaseUnit].toLocaleLowerCase('pt-BR')+': '+money.format(cost) : '';
   }
 
+  settingsForm.addEventListener('input',()=>{editingSettings = true;});
+  settingsForm.addEventListener('submit',event=>{
+    event.preventDefault();
+    const previous = readCostSettings();
+    const settings = {id:costSettingsId,updated:Math.max(Date.now(),(previous.updated ?? 0)+1),
+      hour:settingsForm.elements.hour.value.trim(),print:settingsForm.elements.print.value.trim()};
+    const error = $('cost-settings-error');
+    error.hidden = validCostSettings(settings);
+    if (!error.hidden) {
+      error.textContent = 'Informe custos positivos, zero ou deixe em branco para limpar o valor padrão.';
+      return;
+    }
+    editingSettings = false;
+    saveCostSettings(settings);
+    renderCatalog();
+  });
   $('new-supply').addEventListener('click',()=>openSupply());
   supplyForm.addEventListener('input',event=>{
     if (event.target.name === 'priceDate') editedPriceDate = true;
@@ -296,5 +344,5 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,notify,chang
   form.elements.pieceCost.addEventListener('input',()=>{if (!$('auto-materials').checked) manualMaterial=form.elements.pieceCost.value;});
   form.elements.minutes.addEventListener('input',()=>{if (!$('auto-time').checked) manualMinutes=form.elements.minutes.value;});
 
-  return {read,load,reflect,manualValues,renderCatalog};
+  return {read,load,reflect,manualValues,renderCatalog,readCostSettings,applyPrintSettings};
 }

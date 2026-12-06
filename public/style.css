@@ -141,3 +141,7 @@ dialog textarea{min-height:118px;margin-bottom:14px}
 .production-result{margin:9px 0 0;color:var(--wine);font-size:.88rem;overflow-wrap:anywhere}
 #supplies-list{margin-top:15px}
 #supply-dialog{max-height:90vh;overflow:auto}
+
+.new-quote,.apply-costs{margin-top:12px}
+.cost-settings{margin-bottom:18px}
+.cost-settings .hint{margin:10px 0}

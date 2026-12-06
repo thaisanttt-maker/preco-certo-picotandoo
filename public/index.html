@@ -22,7 +22,7 @@
 </header>
 <main class="frame">
   <section id="orcamento" class="view">
-    <header class="hero"><h1>Novo orçamento</h1><p>Calcule seus custos e saia com o preço pronto para enviar.</p></header>
+    <header class="hero"><h1>Novo orçamento</h1><p>Calcule seus custos e saia com o preço pronto para enviar.</p><button class="button light new-quote" type="button" id="new-quote">Começar novo orçamento</button></header>
     <div class="layout">
       <form class="stack" id="calculator" novalidate autocomplete="off">
         <section class="card">
@@ -63,6 +63,7 @@
             <label>Tempo do pedido (min)<input name="minutes" inputmode="decimal"></label>
             <label>Valor da sua hora (R$)<input name="hour" inputmode="decimal"></label>
           </div>
+          <button class="button light apply-costs" type="button" id="apply-cost-settings">Usar hora e impressão cadastradas</button>
           <section id="material-calculator" class="production-panel" hidden>
             <h3>Insumos do pedido</h3>
             <p class="hint">A calculadora substitui os valores manuais de material e impressão. Adicione a impressão na linha do papel ou vinil correspondente.</p>
@@ -145,7 +146,19 @@
     <div class="stack" id="receipts-list"></div>
   </section>
   <section id="insumos" class="view" hidden>
-    <header class="hero"><h1>Meus insumos</h1><p>Cadastre seus preços de compra para usar nas próximas precificações.</p></header>
+    <header class="hero"><h1>Meus insumos</h1><p>Cadastre os custos que você usa nas precificações.</p></header>
+    <section class="card narrow cost-settings">
+      <h2>Hora de trabalho e impressão</h2>
+      <form id="cost-settings-form" autocomplete="off">
+        <div class="fields">
+          <label>Valor da hora (R$)<input name="hour" maxlength="32" inputmode="decimal"></label>
+          <label>Impressão padrão por folha (R$)<input name="print" maxlength="32" inputmode="decimal"></label>
+        </div>
+        <p class="hint">Esses valores entram nos novos orçamentos. Você pode ajustar cada orçamento e cadastrar uma impressão diferente para cada papel.</p>
+        <p id="cost-settings-error" class="form-error" role="alert" hidden></p>
+        <button class="button light" type="submit">Salvar valores padrão</button>
+      </form>
+    </section>
     <button class="button light" type="button" id="new-supply">Cadastrar insumo</button>
     <div id="supplies-list" class="stack"></div>
   </section>
@@ -182,6 +195,7 @@
       <label>Valor de compra (R$)<input name="price" maxlength="32" inputmode="decimal" required></label>
       <label>Quantidade adquirida<input name="size" maxlength="32" inputmode="decimal" required></label>
       <label>Unidade de medida<select name="purchaseUnit"></select></label>
+      <label id="supply-print-label">Impressão deste papel por folha (R$)<input name="impression" maxlength="32" inputmode="decimal" placeholder="Em branco: usar impressão padrão"></label>
       <label>Fornecedor<input name="supplier" maxlength="100"></label>
       <label>Última atualização do preço<input name="priceDate" type="date" required></label>
       <p class="hint" id="supply-unit-cost"></p>

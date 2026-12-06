@@ -21,6 +21,7 @@ let saving = false;
 let syncAgain = false;
 let pendingSync;
 let activeTemplate;
+let followingCosts = {};
 let toastTimer;
 let toast;
 
@@ -173,6 +174,7 @@ function buildRecord(record, isTemplate) {
   button.addEventListener('click', () => {
     activeTemplate = isTemplate ? record.id : undefined;
     $('save-template').textContent = isTemplate ? 'Atualizar ficha do produto' : 'Salvar ficha do produto';
+    followingCosts = {};
     loadForm(record.form,record.production);
     loadClient(isTemplate ? undefined : record.client ?? {payment:'unknown'});
     location.hash = 'orcamento';
@@ -247,6 +249,7 @@ async function sync(announce = false) {
     renderLists();
     operations.render();
     productionEditor.renderCatalog();
+    refreshNewQuoteCosts();
     updateCloud(persisted ? 'Dados sincronizados. Use a mesma chave no outro dispositivo.' :
       'Dados sincronizados. O navegador falhou ao salvar a cópia local.');
     if (announce) notify('Dados sincronizados.');
@@ -342,6 +345,7 @@ $('import').addEventListener('change', async event => {
     const persisted = persist();
     operations.render();
     productionEditor.renderCatalog();
+    refreshNewQuoteCosts();
     notify(persisted ? 'Dados importados.' : 'Dados abertos. O navegador falhou ao salvar a cópia local.');
     queueSync();
   } catch { notify('Escolha uma cópia JSON válida exportada pelo Preço Certo.'); }
@@ -361,7 +365,12 @@ function savePatch(patch) {
 const operations = setupOperations(() => workspace,savePatch,notify);
 const productionEditor = setupProductionEditor({
   form,getWorkspace:()=>workspace,notify,change:renderQuote,
-  saveSupply: supply=>notify(savePatch({supplies:[supply]}) ? 'Insumo salvo.' : 'O navegador não conseguiu salvar o insumo.')
+  saveSupply: supply=>notify(savePatch({supplies:[supply]}) ? 'Insumo salvo.' : 'O navegador não conseguiu salvar o insumo.'),
+  saveCostSettings: settings=>{
+    const saved = savePatch({costSettings:[settings]});
+    refreshNewQuoteCosts();
+    notify(saved ? 'Valores padrão salvos.' : 'O navegador não conseguiu salvar os valores.');
+  }
 });
 setupPaymentSelect(form.elements.payment);
 $('quote-print').addEventListener('click', () => {
@@ -388,8 +397,39 @@ $('quote-order').addEventListener('click', () => {
   openView();
   operations.newOrder({...getClient(),product:data.name,quantity:data.quantity,total:$('copy').disabled ? '' : result.total});
 });
-loadForm(defaults);
-loadClient();
+function refreshNewQuoteCosts() {
+  const values = productionEditor.readCostSettings();
+  for (const key of Object.keys(followingCosts)) {
+    if (form.elements[key].value !== followingCosts[key]) {
+      delete followingCosts[key];
+      continue;
+    }
+    followingCosts[key] = values[key] || defaults[key];
+    form.elements[key].value = followingCosts[key];
+  }
+  renderQuote();
+}
+
+function newQuote() {
+  activeTemplate = undefined;
+  $('save-template').textContent = 'Salvar ficha do produto';
+  loadForm(defaults);
+  loadClient();
+  followingCosts = {hour:defaults.hour,print:defaults.print};
+  refreshNewQuoteCosts();
+}
+$('new-quote').addEventListener('click',newQuote);
+$('apply-cost-settings').addEventListener('click',()=>{
+  const values = productionEditor.readCostSettings();
+  for (const key of ['hour','print']) {
+    delete followingCosts[key];
+    if (values[key] !== '') form.elements[key].value = values[key];
+  }
+  productionEditor.applyPrintSettings();
+  renderQuote();
+  if (values.hour === '' && values.print === '') notify('Cadastre a hora e a impressão em Meus insumos.');
+});
+newQuote();
 openView();
 checkCloud();
 if (toast) notify(toast);

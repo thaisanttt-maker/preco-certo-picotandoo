@@ -23,11 +23,17 @@ const safeDate = value => text(value,10) && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
   Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value;
 const key = value => text(value,36) && /^[a-f0-9-]{36}$/.test(value);
 
+const optionalCost = value => text(value,32) && (value === '' || nonnegative(decimal(value)));
+export const costSettingsId = '00000000-0000-4000-a000-000000000010';
+export function validCostSettings(item) {
+  return item?.id === costSettingsId && optionalCost(item.hour) && optionalCost(item.print);
+}
+
 export function validSupply(item) {
   return item && text(item.name) && item.name.trim() && text(item.category) && item.category.trim() &&
     text(item.price,32) && nonnegative(decimal(item.price)) && text(item.size,32) && positive(decimal(item.size)) &&
     isUnit(item.purchaseUnit) && (item.purchaseUnit !== 'sheet' || Number.isInteger(decimal(item.size))) &&
-    text(item.supplier) && safeDate(item.priceDate);
+    text(item.supplier) && safeDate(item.priceDate) && (item.impression === undefined || optionalCost(item.impression));
 }
 
 export function validProduction(item) {
