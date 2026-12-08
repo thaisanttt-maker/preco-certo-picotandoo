@@ -149,6 +149,9 @@ function closeMobileMenu() {
 menuToggle.addEventListener('click',()=>{
   menuToggle.setAttribute('aria-expanded',String(menuToggle.getAttribute('aria-expanded')!=='true'));
 });
+document.querySelector('.home-shortcuts').addEventListener('click',event=>{
+  if(event.target.closest('a'))focusViewHeading=true;
+});
 document.querySelector('.sidebar').addEventListener('click',event=>{
   const link = event.target.closest('a[href^="#"]');
   if (!link) return;
@@ -170,7 +173,7 @@ document.addEventListener('keydown',event=>{
 });
 
 function openView() {
-  const routes = ['orcamento','clientes','financeiro','agenda','estoque','insumos','fichas','historico','dados'];
+  const routes = ['inicio','orcamento','clientes','financeiro','agenda','estoque','insumos','fichas','historico','dados'];
   const active = routes.includes(location.hash.slice(1)) ? location.hash.slice(1) : routes[0];
   for (const id of routes) $(id).hidden = id !== active;
   for (const link of document.querySelectorAll('nav a')) {
