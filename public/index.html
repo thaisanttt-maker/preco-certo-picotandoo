@@ -312,6 +312,13 @@
       <label class="wide">Forma de pagamento <span class="hint">(opcional)</span><input name="paymentMethod" maxlength="60" placeholder="Ex. Pix"></label>
       <label class="wide">Observações<textarea name="notes" maxlength="800" rows="2"></textarea></label>
     </div>
+    <section aria-labelledby="order-photos-title">
+      <h3 id="order-photos-title">Fotos do pedido</h3>
+      <p class="hint">Anexe referências, artes aprovadas ou fotos da produção. Até 6 fotos por pedido. Salve o pedido para guardar os anexos.</p>
+      <label>Adicionar fotos<input id="order-photo-input" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
+      <p id="order-photo-status" class="hint" role="status"></p>
+      <div id="order-photo-list" class="order-photos"></div>
+    </section>
     <h3>Materiais do primeiro produto</h3>
     <p id="order-material-hint" class="hint">O saldo é atualizado ao salvar o pedido.</p>
     <p id="recipe-ready" class="hint" hidden></p>
@@ -332,6 +339,11 @@
       <button type="button" class="button light" data-close="order-dialog">Fechar</button>
     </div>
   </form>
+</dialog>
+<dialog id="photo-dialog" aria-labelledby="photo-title">
+  <h2 id="photo-title">Fotos do pedido</h2>
+  <div id="photo-gallery" class="photo-gallery"></div>
+  <button type="button" class="button light" data-close="photo-dialog">Fechar fotos</button>
 </dialog>
 <dialog id="material-dialog">
   <form id="material-form">

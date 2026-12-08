@@ -1,3 +1,4 @@
+import {photoLimit, photoUrl, uploadPhoto} from './order-photos.js';
 import {decimal} from './pricing.js';
 import {orderConsumption, orderItems, inventory, localDay, monthlyOrders, normalizeName, operationalValidators, paymentLabel, ranking, statuses} from './operations.js';
 
@@ -58,6 +59,48 @@ export function setupOperations(getWorkspace, save, notify, onPayment) {
   const materialForm = $('material-form');
   const receiptForm = $('receipt-form');
   let editingOrder;
+  let photos = [];
+  let photoGeneration = 0;
+  let uploading = false;
+  function photoImage(photo) {
+    const image=node('img');image.src=photoUrl(photo);image.alt=photo.name;image.loading='lazy';
+    return image;
+  }
+  function showPhotos(entry) {
+    $('photo-title').textContent='Fotos · '+entry.product;
+    $('photo-gallery').replaceChildren(...entry.photos.map(photo=>{
+      const figure=node('figure');figure.append(photoImage(photo),node('figcaption',photo.name));return figure;
+    }));
+    $('photo-dialog').showModal();
+  }
+  function renderPhotos() {
+    $('order-photo-list').replaceChildren(...photos.map(photo=>{
+      const item=node('div');item.append(photoImage(photo),node('p',photo.name,'hint'),button('Remover foto',()=>{
+        photos=photos.filter(item=>item.id!==photo.id);renderPhotos();
+      }));return item;
+    }));
+    $('order-photo-input').disabled=uploading || photos.length>=photoLimit;
+    order.querySelector('[type=submit]').disabled=uploading;
+  }
+  $('order-photo-input').addEventListener('change',async event=>{
+    const files=[...event.target.files];event.target.value='';
+    if(files.length+photos.length>photoLimit){$('order-photo-status').textContent='Você pode anexar até 6 fotos por pedido.';return;}
+    const generation=photoGeneration;uploading=true;renderPhotos();
+    try {
+      for(const file of files){
+        $('order-photo-status').textContent='Enviando '+file.name+'…';
+        const photo=await uploadPhoto(file);
+        if(generation!==photoGeneration)return;
+        photos.push(photo);renderPhotos();
+      }
+      $('order-photo-status').textContent='Fotos enviadas. Salve o pedido para guardar os anexos.';
+    } catch(error) {
+      if(generation===photoGeneration)$('order-photo-status').textContent=error.message;
+    } finally {
+      if(generation===photoGeneration){uploading=false;renderPhotos();}
+    }
+  });
+  $('order-dialog').addEventListener('close',()=>{photoGeneration++;uploading=false;});
   let editingMaterial;
   let receiptMaterial;
   let loadedRecipe;
@@ -190,6 +233,8 @@ export function setupOperations(getWorkspace, save, notify, onPayment) {
 
   function newOrder(values = {}, existing) {
     editingOrder = existing;
+    photoGeneration++;uploading=false;photos=[...(existing?.photos??[])];
+    $('order-photo-status').textContent='';renderPhotos();
     loadedRecipe = undefined;
     rulesEdited = false;
     const ws = getWorkspace();
@@ -295,6 +340,7 @@ export function setupOperations(getWorkspace, save, notify, onPayment) {
   });
   order.addEventListener('submit',event=>{
     event.preventDefault();
+    if(uploading)return;
     const input = new FormData(order);
     const rules = readRules();
     const recordedPayment=editingOrder&&orderPayment(editingOrder,getWorkspace().transactions).recorded;
@@ -302,7 +348,7 @@ export function setupOperations(getWorkspace, save, notify, onPayment) {
       return speakError('order-error','Salve o pedido com o status pendente e use Registrar pagamento para informar o valor parcial recebido.');
     }
     const entry = {
-      ...changed(editingOrder),product:input.get('product').trim(),customer:input.get('customer').trim(),customerId:$('order-customer').value,
+      ...changed(editingOrder),photos:[...photos],product:input.get('product').trim(),customer:input.get('customer').trim(),customerId:$('order-customer').value,
       quantity:decimal(input.get('quantity')),status:input.get('status'),orderDate:input.get('orderDate'),
       stockDate:editingOrder?.stockDate ?? localDay(),dueDate:input.get('dueDate'),
       payment:editingOrder&&orderPayment(editingOrder,getWorkspace().transactions).recorded ? orderPayment(editingOrder,getWorkspace().transactions).payment : input.get('payment'),paymentMethod:input.get('paymentMethod').trim(),
@@ -381,6 +427,14 @@ export function setupOperations(getWorkspace, save, notify, onPayment) {
       if (low.length) card.append(node('p','Estoque baixo: '+low.map(item=>item.name).join(', '),'form-error'));
       if (!orderItems(entry).some(item=>item.rules.length)) card.append(node('p','Sem materiais vinculados','hint'));
     }
+    if(entry.photos?.length){
+      const strip=node('div',undefined,'order-photos card-photos');
+      for(const photo of entry.photos.slice(0,2)){
+        const preview=button('',()=>showPhotos(entry));preview.setAttribute('aria-label','Ver foto '+photo.name);
+        preview.append(photoImage(photo));strip.append(preview);
+      }
+      card.append(strip,button('Ver fotos ('+entry.photos.length+')',()=>showPhotos(entry)));
+    }
     const select = node('select');
     options(select,Object.entries(statuses),entry.status);
     select.addEventListener('change',()=>{
@@ -392,7 +446,7 @@ export function setupOperations(getWorkspace, save, notify, onPayment) {
       update({orders:[{...entry,...changed(entry),status}]},'Status atualizado.');
     });
     const actions = node('div',undefined,'actions row');
-    actions.append(button('Registrar pagamento',()=>onPayment(entry)),button('Editar pedido',()=>openExisting(entry)),button('Ficha da cliente',()=>{
+    actions.append(button('Registrar pagamento',()=>onPayment(entry)),button('Editar pedido',()=>openExisting(entry)),button('Anexar fotos',()=>{openExisting(entry);$('order-photo-input').scrollIntoView({block:'center'});$('order-photo-input').focus();}),button('Ficha da cliente',()=>{
       if (!entry.customer) {
         openExisting(entry);
         order.elements.customer.focus();

@@ -1,3 +1,4 @@
+import {validPhotos} from './order-photos.js';
 export const statuses = {
   progress:'Em andamento', approved:'Arte aprovada', finished:'Finalizado', canceled:'Cancelado'
 };
@@ -38,7 +39,7 @@ const validItems = order => order.items===undefined || Array.isArray(order.items
    Math.round(order.total*100)===order.items.reduce((sum,item)=>sum+Math.round(item.total*100),0));
 
 export const operationalValidators = {
-  orders: item => validItems(item) && isText(item.product) && item.product.trim() && validClient(item) &&
+  orders: item => validPhotos(item.photos) && validItems(item) && isText(item.product) && item.product.trim() && validClient(item) &&
     Number.isSafeInteger(item.quantity) && item.quantity > 0 && item.quantity <= 100000 &&
     Object.hasOwn(statuses,item.status) && dated(item.stockDate) && isText(item.notes,800) &&
     (item.total === null || (Number.isFinite(item.total) && item.total >= 0 && item.total <= 1e9)) && validRules(item.rules),
