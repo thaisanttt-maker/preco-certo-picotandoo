@@ -58,6 +58,13 @@ export function setupOperations(getWorkspace, save, notify, onPayment) {
   const order = $('order-form');
   const materialForm = $('material-form');
   const receiptForm = $('receipt-form');
+  let agendaStatus = 'all';
+  const statusFilters = [['all','Todos'],['progress','Em andamento'],['approved','Arte aprovada'],['finished','Finalizados'],['canceled','Cancelados']];
+  for(const [status,label] of statusFilters){
+    const filter=button(label,()=>{agendaStatus=status;render();});
+    filter.dataset.statusFilter=status;
+    $('agenda-filters').append(filter);
+  }
   let editingOrder;
   let photos = [];
   let photoGeneration = 0;
@@ -411,6 +418,14 @@ export function setupOperations(getWorkspace, save, notify, onPayment) {
 
   function orderCard(entry, stock) {
     const card = node('article',undefined,'order-card');
+    if(entry.photos?.length){
+      const cover=button('',()=>showPhotos(entry));
+      cover.className='order-cover';
+      cover.setAttribute('aria-label','Abrir fotos de '+entry.product);
+      const image=photoImage(entry.photos[0]);image.alt='Capa do pedido: '+entry.product;
+      cover.append(image,node('span',entry.photos.length+' '+(entry.photos.length===1?'foto':'fotos'),'cover-count'));
+      card.append(cover);
+    }
     const lines = [entry.customer,pretty(orderItems(entry).reduce((n,item)=>n+item.quantity,0))+' un.',entry.total === null ? '' : money.format(entry.total)].filter(Boolean);
     const details = [showDate(entry.orderDate)];
     if (entry.dueDate) details.push('Prazo '+showDate(entry.dueDate));
@@ -426,14 +441,6 @@ export function setupOperations(getWorkspace, save, notify, onPayment) {
       const low = stock.filter(item=>amounts.has(item.id) && item.low);
       if (low.length) card.append(node('p','Estoque baixo: '+low.map(item=>item.name).join(', '),'form-error'));
       if (!orderItems(entry).some(item=>item.rules.length)) card.append(node('p','Sem materiais vinculados','hint'));
-    }
-    if(entry.photos?.length){
-      const strip=node('div',undefined,'order-photos card-photos');
-      for(const photo of entry.photos.slice(0,2)){
-        const preview=button('',()=>showPhotos(entry));preview.setAttribute('aria-label','Ver foto '+photo.name);
-        preview.append(photoImage(photo));strip.append(preview);
-      }
-      card.append(strip,button('Ver fotos ('+entry.photos.length+')',()=>showPhotos(entry)));
     }
     const select = node('select');
     options(select,Object.entries(statuses),entry.status);
@@ -467,16 +474,25 @@ export function setupOperations(getWorkspace, save, notify, onPayment) {
     );
     const board = $('kanban');
     board.replaceChildren();
+    board.classList.toggle('filtered-board',agendaStatus!=='all');
+    document.querySelector('.canceled-orders').hidden=agendaStatus!=='all';
+    for(const [status,label] of statusFilters){
+      const filter=$('agenda-filters').querySelector('[data-status-filter="'+status+'"]');
+      const count=orders.filter(item=>status==='all'||item.status===status).length;
+      filter.textContent=label+' ('+count+')';
+      filter.setAttribute('aria-pressed',String(status===agendaStatus));
+    }
     for (const [status,label] of Object.entries(statuses)) {
       const group = orders.filter(item=>item.status===status);
-      if (status === 'canceled') {
+      if (status === 'canceled' && agendaStatus==='all') {
         $('canceled-count').textContent = '('+group.length+')';
         $('canceled-list').replaceChildren(...(group.length ? group.map(item=>orderCard(item,stock)) :
           [node('p','Nenhum pedido cancelado neste mês.','hint')]));
         continue;
       }
+      if(agendaStatus!=='all' && status!==agendaStatus)continue;
       const lane = node('section',undefined,'lane');
-      const list = node('div',undefined,'stack');
+      const list = node('div',undefined,agendaStatus==='all'?'stack':'filtered-orders');
       list.append(...(group.length ? group.map(item=>orderCard(item,stock)) : [node('p','Nenhum pedido neste status.','hint')]));
       lane.append(node('h2',label+' ('+group.length+')'),list);
       board.append(lane);
