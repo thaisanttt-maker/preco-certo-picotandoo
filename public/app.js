@@ -117,6 +117,7 @@ function renderQuote() {
   $('breakdown').replaceChildren();
   $('total').textContent = ready ? money(result.total) : '—';
   $('unit-price').textContent = ready ? money(result.unitPrice) + (result.approximateUnit ? ' por unidade (aprox.)' : ' por unidade') : '';
+  $('correct-material').hidden=ready || !result.breakdown?.issues?.length;
   $('copy').disabled = !ready;
   $('save-quote').disabled = !ready;
   $('quote-print').disabled = !ready;
@@ -474,6 +475,7 @@ const productionEditor = setupProductionEditor({
     notify(saved ? 'Valores padrão salvos.' : 'O navegador não conseguiu salvar os valores.');
   }
 });
+$('correct-material').addEventListener('click',()=>productionEditor.focusMaterialProblem());
 setupPaymentSelect(form.elements.payment);
 $('quote-print').addEventListener('click', () => {
   const client = getClient();

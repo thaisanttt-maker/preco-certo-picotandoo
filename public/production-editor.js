@@ -258,6 +258,26 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
     for (const row of list.children) {
       syncMaterial(row);
       const id = row.dataset.id;
+      for(const input of row.querySelectorAll('[data-key]')){
+        input.removeAttribute('aria-invalid');input.removeAttribute('aria-describedby');
+      }
+      for(const note of row.querySelectorAll('.material-field-error'))note.remove();
+      const issues=autoMaterial ? quote.breakdown?.issues?.filter(issue=>issue.id===id)??[] : [];
+      row.classList.toggle('material-invalid',issues.length>0);
+      const source=row.querySelector('[data-source-details]');
+      if(source.dataset.validationOpened && !issues.some(issue=>get(row,issue.field)?.closest('details')===source)){
+        if(!source.contains(document.activeElement))source.open=false;
+        delete source.dataset.validationOpened;
+      }
+      for(const issue of issues){
+        const input=get(row,issue.field);
+        if(!input)continue;
+        input.setAttribute('aria-invalid','true');
+        const note=node('span',issue.message,'material-field-error');
+        note.id='material-'+id+'-'+issue.field;
+        input.setAttribute('aria-describedby',note.id);input.parentElement.append(note);
+        const details=input.closest('details');if(details&&!details.open){details.open=true;details.dataset.validationOpened='true';}
+      }
       if (autoMaterial && get(row,'useUnit').value === 'sheet') {
         sheetChoices.push([id,get(row,'name').value.trim() || 'Insumo por folha']);
       }
@@ -413,6 +433,12 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
   form.elements.pieceCost.addEventListener('input',()=>{if (!$('auto-materials').checked) manualMaterial=form.elements.pieceCost.value;});
   form.elements.minutes.addEventListener('input',()=>{if (!$('auto-time').checked) manualMinutes=form.elements.minutes.value;});
 
+  function focusMaterialProblem(){
+    const input=list.querySelector('[aria-invalid="true"]');
+    if(!input)return;
+    const details=input.closest('details');if(details)details.open=true;
+    input.scrollIntoView({block:'center'});input.focus({preventScroll:true});
+  }
   function setCompact(value){compact=value;for(const row of list.children)syncMaterial(row);}
-  return {read,load,reflect,manualValues,renderCatalog,readCostSettings,applyPrintSettings,applyRememberedYield,setCompact};
+  return {read,load,reflect,manualValues,renderCatalog,readCostSettings,applyPrintSettings,applyRememberedYield,setCompact,focusMaterialProblem};
 }

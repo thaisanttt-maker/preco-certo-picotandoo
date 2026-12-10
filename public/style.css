@@ -300,3 +300,9 @@ dialog textarea{min-height:118px;margin-bottom:14px}
 #quick-price-jump{display:none}
 #total-time-label>.hint{display:block;margin-top:6px;font-weight:400}
 @media(max-width:840px){.quick-pricing #quick-price-jump{display:block;position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));right:16px;z-index:3;box-shadow:0 5px 22px #53273a33;max-width:calc(100vw - 32px)}.quick-pricing.summary-visible #quick-price-jump{display:none}.quick-pricing .layout{padding-bottom:80px}}
+
+/* Explicar o erro junto ao campo que precisa ser preenchido. */
+.material-field-error{display:block;margin-top:5px;font-size:.8rem;line-height:1.45;font-weight:500;color:#9b2345}
+.production-row.material-invalid{border-color:#d77590}
+.production-row [aria-invalid=true]{border:2px solid #b52e56;background:#fff5f7}
+.production-row [aria-invalid=true]:focus{outline:2px solid #b52e56;outline-offset:2px}

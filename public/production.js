@@ -50,9 +50,44 @@ export function validProduction(item) {
       text(row.minutes,32) && (row.sheetId === '' || row.sheetId === 'manual' || key(row.sheetId)));
 }
 
+export function materialProblems(row) {
+  const problems=[];
+  const add=(field,message)=>problems.push({field,message});
+  const perSheet=row.useUnit==='sheet';
+  const area=row.consumptionMode==='area' && ['m','cm'].includes(row.useUnit);
+  const factor=conversion(row.purchaseUnit,row.useUnit);
+  const size=decimal(row.size)*factor;
+  if(!row.name.trim())add('name','Escolha um material cadastrado ou informe o nome do material.');
+  if(!nonnegative(decimal(row.price)))add('price','Informe o valor pago pelo pacote ou rolo. Use zero apenas se não houve custo.');
+  if(!Number.isFinite(factor))add('useUnit','Escolha uma unidade de consumo compatível com a unidade de compra.');
+  if(!positive(decimal(row.size)) || Number.isFinite(factor)&&!positive(size))
+    add('size','Informe a quantidade que veio no pacote ou o comprimento do rolo. Exemplo: 250 folhas.');
+  else if(perSheet && !Number.isInteger(size))add('size','A quantidade de folhas no pacote precisa ser um número inteiro, como 1, 50 ou 250.');
+  if(perSheet){
+    const count=decimal(row.yield);
+    if(!Number.isSafeInteger(count)||count<1||count>100000)
+      add('yield','Informe quantas peças cabem em UMA folha. Exemplo: 20 apliques por folha.');
+    if(row.impression.trim()&&!nonnegative(decimal(row.impression)))
+      add('impression','Informe o custo de impressão de uma folha ou desmarque a impressão se este material não for impresso.');
+  }else if(!area && !positive(decimal(row.amount)))add('amount','Informe quanto deste material é usado em cada peça ou kit.');
+  if(area){
+    const width=decimal(row.rollWidth),w=decimal(row.pieceWidth),h=decimal(row.pieceHeight),pieces=decimal(row.pieces??'1');
+    if(!positive(width))add('rollWidth','Informe a largura do rolo em centímetros.');
+    if(!positive(w))add('pieceWidth','Informe a largura do recorte em centímetros.');
+    if(!positive(h))add('pieceHeight','Informe a altura do recorte em centímetros.');
+    if(!Number.isSafeInteger(pieces)||pieces<1||pieces>100000)add('pieces','Informe uma quantidade inteira de recortes por peça ou kit.');
+    if(positive(width)&&positive(w)&&positive(h)&&w>width&&h>width)
+      add('pieceWidth','O recorte não cabe na largura do rolo. Confira as medidas.');
+    if(!problems.length && !positive(w*h*pieces/width*conversion('cm',row.useUnit)))
+      add('pieces','O consumo calculado está acima do limite. Confira as medidas e a quantidade de recortes.');
+  }
+  return problems;
+}
+
 export function calculateProduction(model,quantity,manualSheets = 0) {
   const errors = [];
   const materials = [];
+  const issues = [];
   const seen = new Set();
   if (model.materialsEnabled && !model.materials.length) errors.push('Adicione um insumo à calculadora de materiais.');
   for (const [index,row] of (model.materialsEnabled ? model.materials : []).entries()) {
@@ -68,21 +103,19 @@ export function calculateProduction(model,quantity,manualSheets = 0) {
     const yieldPerSheet = decimal(row.yield);
     const perPiece = areaMode ? pieceWidth * pieceHeight * pieces / rollWidth *
       conversion('cm',row.useUnit) : decimal(row.amount);
-    if (areaMode && (![rollWidth,pieceWidth,pieceHeight].every(positive) ||
-        !Number.isSafeInteger(pieces) || pieces < 1 || pieces > 100000 ||
-        pieceWidth > rollWidth && pieceHeight > rollWidth)) {
-      errors.push('Confira a largura do rolo, as medidas e a quantidade de recortes do insumo '+(index+1)+'. O recorte precisa caber na largura do rolo.');
-      continue;
-    }
-    if (!row.name.trim() || !nonnegative(price) || !positive(size) || (perSheet ?
-        !Number.isInteger(size) || !Number.isSafeInteger(yieldPerSheet) || yieldPerSheet < 1 ||
-        yieldPerSheet > 100000 || !nonnegative(impression) : !positive(perPiece))) {
-      errors.push('Confira os dados do insumo '+(index+1)+'.');
+    const problems=materialProblems(row);
+    if(problems.length){
+      for(const problem of problems){
+        const message='Material '+(index+1)+(row.name.trim()?' ('+row.name.trim()+')':'')+': '+problem.message;
+        issues.push({id:row.id,field:problem.field,message});
+        errors.push(message);
+      }
       continue;
     }
     const nameKey = row.name.trim().replace(/\s+/g,' ').toLocaleLowerCase('pt-BR');
     if (seen.has(nameKey) || (row.supplyId && seen.has(row.supplyId))) {
-      errors.push('O insumo “'+row.name+'” está repetido. Some o consumo em uma única linha.');
+      const message='O material “'+row.name+'” está repetido. Some o consumo em uma única linha e remova a duplicada.';
+      errors.push(message);issues.push({id:row.id,field:'supplyId',message});
       continue;
     }
     seen.add(nameKey);
@@ -111,5 +144,5 @@ export function calculateProduction(model,quantity,manualSheets = 0) {
     }
     minutes += duration * multiplier;
   }
-  return {errors,materials,minutes,material:materials.reduce((total,line)=>total+line.cost,0)};
+  return {errors,issues,materials,minutes,material:materials.reduce((total,line)=>total+line.cost,0)};
 }
