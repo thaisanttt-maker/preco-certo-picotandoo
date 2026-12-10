@@ -82,7 +82,7 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
 
   function applyPrintSettings() {
     for (const row of list.children) {
-      if (get(row,'useUnit').value !== 'sheet') continue;
+      if (get(row,'useUnit').value !== 'sheet' || decimal(get(row,'impression').value)===0) continue;
       const supply = getWorkspace().supplies.find(item=>item.id===get(row,'supplyId').value);
       const rate = catalogImpression(supply);
       if (rate !== '') get(row,'impression').value = rate;
@@ -134,12 +134,12 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
       'Informe o comprimento total usado por peça ou kit. Para uma agenda com capa e contracapa, some os dois comprimentos. Este modo cobra toda a largura do trecho cortado do rolo.';
   }
 
-  function useCatalogPrice(row) {
+  function useCatalogPrice(row,keepUnprinted = false) {
     const id = get(row,'supplyId').value;
     const supply = getWorkspace().supplies.find(item=>item.id===id);
     if (!supply) return;
     for (const key of ['name','price','size','purchaseUnit']) get(row,key).value = supply[key];
-    if (supply.purchaseUnit === 'sheet') {
+    if (supply.purchaseUnit === 'sheet' && !(keepUnprinted && decimal(get(row,'impression').value)===0)) {
       get(row,'impression').value = catalogImpression(supply);
     }
     get(row,'rollWidth').value = supply.rollWidth ?? '';
@@ -182,7 +182,7 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
       syncMaterial(row);change();
     });
     const actions = node('div',undefined,'actions row');
-    const refreshPrice = action('Usar preço atual do cadastro',()=>useCatalogPrice(row));
+    const refreshPrice = action('Usar preço atual do cadastro',()=>useCatalogPrice(row,true));
     refreshPrice.dataset.catalogRefresh = '';
     source.append(refreshPrice);
     actions.append(action('Remover material',()=>{row.remove();change();}));
