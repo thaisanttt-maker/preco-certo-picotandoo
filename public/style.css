@@ -269,3 +269,34 @@ dialog textarea{min-height:118px;margin-bottom:14px}
 @media(max-width:600px){.home-shortcuts{gap:12px}.home-shortcut{padding:18px 14px;border-radius:18px;gap:8px}.shortcut-description{font-size:.78rem}.shortcut-title{font-size:.95rem}.shortcut-arrow{top:12px;right:12px}.home-hero h1{font-size:2rem}.shortcut-icon{width:44px;height:44px;border-radius:13px}}
 @media(max-width:340px){.home-shortcuts{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.home-shortcut{transition:none}.home-shortcut:hover{transform:none}}
+
+/* Precificação rápida: mesmos cálculos, menos campos visíveis. */
+.pricing-toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.pricing-toolbar [aria-pressed=true],.material-mode [aria-pressed=true]{background:var(--wine);border-color:var(--wine);color:#fff}
+#pricing-mode-note{margin:0 0 20px}
+#orcamento:not(.quick-pricing) .quick-only{display:none!important}
+.quick-pricing .complete-only{display:none!important}
+.quick-pricing.automatic-materials .manual-production-type{display:none}
+.quick-pricing #material-calculator{border-top:0;margin-top:12px;padding-top:0}
+.quick-pricing #manual-material-costs{margin-top:14px}
+.quick-pricing #production-materials [data-key=supplyId]{font-weight:650}
+.quick-pricing .production-row{padding:16px;border-radius:16px;background:#fffafb}
+.quick-pricing .production-result{font-size:.85rem;line-height:1.6}
+.material-mode{gap:8px;margin-bottom:10px}
+.material-mode .button{font-size:.8rem}
+.saved-choice{display:block;margin-bottom:14px}
+.saved-choice select{background:#fff4f7}
+.pricing-more{margin-top:16px}
+.pricing-more summary,.material-source summary{cursor:pointer;font-weight:650;color:var(--wine)}
+.pricing-more[open]>summary,.material-source[open]>summary{margin-bottom:14px}
+.material-source{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;font-size:.85rem}
+.material-source .fields{margin-top:12px}
+#total-time-label{display:block}
+#quick-hour-note{padding:10px 12px;margin:12px 0 0;background:#fff1f5;border-radius:10px}
+.margin-slider-label{display:block;font-size:.8rem;margin-top:12px;color:var(--muted)}
+#quick-margin{display:block;width:100%;accent-color:var(--wine);padding:0;margin-top:8px;height:28px;cursor:pointer;box-shadow:none}
+.quick-pricing #client-details>summary{font-size:.95rem}
+@media(max-width:600px){.quick-pricing #production-materials .fields{grid-template-columns:1fr}.pricing-toolbar .button{flex:1;font-size:.85rem}.quick-pricing .material-mode .button{flex:1}.quick-pricing .production-row .actions .button{font-size:.8rem}}
+#quick-price-jump{display:none}
+#total-time-label>.hint{display:block;margin-top:6px;font-weight:400}
+@media(max-width:840px){.quick-pricing #quick-price-jump{display:block;position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));right:16px;z-index:3;box-shadow:0 5px 22px #53273a33;max-width:calc(100vw - 32px)}.quick-pricing.summary-visible #quick-price-jump{display:none}.quick-pricing .layout{padding-bottom:80px}}

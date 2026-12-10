@@ -73,16 +73,23 @@
       <p>Calcule os custos e prepare o orçamento da sua cliente.</p>
       <button class="button light new-quote" type="button" id="new-quote">Começar novo orçamento</button>
     </header>
+    <div class="pricing-toolbar" role="group" aria-label="Modo de precificação">
+      <button id="pricing-quick" class="button light" type="button" aria-pressed="true">Precificação rápida</button>
+      <button id="pricing-complete" class="button light" type="button" aria-pressed="false">Opções completas</button>
+    </div>
+    <button id="quick-price-jump" class="button primary quick-only" type="button">Ver resultado</button>
+    <p class="hint" id="pricing-mode-note">Escolha seus materiais, informe o rendimento e o tempo. O app faz as contas.</p>
     <div class="layout">
       <form class="stack" id="calculator" novalidate autocomplete="off">
         <section class="card">
-          <h2>Detalhes do pedido</h2>
+          <h2 data-quick-title="1. Produto e quantidade" data-full-title="Detalhes do pedido">1. Produto e quantidade</h2>
+          <label class="quick-only saved-choice">Usar produto salvo<select id="quick-template"><option value="">Novo produto</option></select></label>
           <div class="fields">
             <label class="wide">Produto<input name="name" list="saved-product-names" maxlength="100" required></label>
             <datalist id="saved-product-names"></datalist>
             <p id="product-memory-note" class="hint wide" role="status" hidden></p>
             <label>Quantidade<input name="quantity" inputmode="numeric"></label>
-            <label>Tipo de produção<select name="unit"><option value="sheet">Em folha A4</option><option value="piece">Por unidade ou kit</option></select></label>
+            <label class="manual-production-type">Tipo de produção<select name="unit"><option value="sheet">Em folha A4</option><option value="piece">Por unidade ou kit</option></select></label>
           </div>
         </section>
         <section class="card" id="sheet">
@@ -103,47 +110,69 @@
           </div>
         </section>
         <section class="card">
-          <h2>Custos de produção</h2>
-          <div class="production-controls">
+          <h2 data-quick-title="2. Materiais que você vai usar" data-full-title="Custos de produção">2. Materiais que você vai usar</h2>
+          <div class="quick-only material-mode actions row" role="group" aria-label="Como informar os materiais">
+            <button id="use-material-catalog" class="button light" type="button">Selecionar materiais</button>
+            <button id="use-manual-material" class="button light" type="button">Preencher custos manualmente</button>
+          </div>
+          <div class="production-controls complete-only">
             <label class="inline-check"><input type="checkbox" id="auto-materials"> Calcular material por peça ou kit</label>
-            <label class="inline-check"><input type="checkbox" id="auto-time"> Calcular tempo por etapa</label>
           </div>
-          <div class="fields">
-            <label data-sheet>Custo da folha (R$)<input name="paper" inputmode="decimal"></label>
+          <div id="manual-material-costs" class="fields">
+            <label data-sheet>Custo de UMA folha (R$)<input name="paper" inputmode="decimal"><span class="hint">Use o custo de uma folha, não o valor do pacote.</span></label>
             <label data-sheet>Impressão por folha (R$)<input name="print" inputmode="decimal"></label>
-            <label>Material por peça ou kit (R$)<input name="pieceCost" inputmode="decimal"></label>
-            <label>Extras do pedido (R$)<input name="extras" inputmode="decimal"></label>
-            <label>Tempo do pedido (min)<input name="minutes" inputmode="decimal"></label>
-            <label>Valor da sua hora (R$)<input name="hour" inputmode="decimal"></label>
+            <label>Custo adicional por peça ou kit (R$)<input name="pieceCost" inputmode="decimal"></label>
           </div>
-          <button class="button light apply-costs" type="button" id="apply-cost-settings">Usar hora e impressão cadastradas</button>
+          <div id="manual-material-help" class="quick-only hint">Estes custos são preenchidos manualmente. Para usar o valor do pacote e os materiais cadastrados, toque em Selecionar materiais.</div>
           <section id="material-calculator" class="production-panel" hidden>
-            <h3>Insumos do pedido</h3>
-            <p class="hint">A calculadora substitui os valores manuais de material e impressão. Adicione a impressão na linha do papel ou vinil correspondente.</p>
-            <label class="calculator-quantity">Quantidade de peças ou kits do pedido<input id="materials-quantity" inputmode="numeric"></label>
+            <h3 class="complete-only">Insumos do pedido</h3>
+            <p class="hint">Escolha um material cadastrado. Para papel, informe quantas peças cabem em uma folha. O app calcula as folhas inteiras necessárias.</p>
+            <label class="calculator-quantity complete-only">Quantidade de peças ou kits do pedido<input id="materials-quantity" inputmode="numeric"></label>
             <div id="production-materials" class="stack"></div>
-            <button id="add-production-material" class="button light" type="button">Adicionar insumo</button>
+            <div class="actions row">
+              <button id="add-production-material" class="button light" type="button">Adicionar material</button>
+              <button id="quick-new-supply" class="button light quick-only" type="button">Cadastrar material</button>
+            </div>
           </section>
+        </section>
+        <section class="card" id="production-time-card">
+          <h2 data-quick-title="3. Tempo de produção" data-full-title="Tempo e mão de obra">3. Tempo de produção</h2>
+          <label id="total-time-label">Minutos para fazer o pedido inteiro<input name="minutes" inputmode="decimal" placeholder="Ex. 20"><span class="hint">Inclua impressão, corte, montagem e embalagem. Não é o tempo de uma peça.</span></label>
+          <p id="quick-hour-note" class="hint quick-only"></p>
+          <details class="pricing-more" id="time-more">
+            <summary>Mais opções de tempo e valor da hora</summary>
+            <div class="fields">
+              <label>Valor da sua hora (R$)<input name="hour" inputmode="decimal"></label>
+              <label class="inline-check"><input type="checkbox" id="auto-time"> Dividir o tempo por etapas</label>
+            </div>
+            <button class="button light apply-costs" type="button" id="apply-cost-settings">Usar hora e impressão cadastradas</button>
+          </details>
           <section id="time-calculator" class="production-panel" hidden>
             <h3>Etapas de produção</h3>
-            <p class="hint">Para calcular por unidade ou kit, o app usa a quantidade vendida. Para calcular por folha, escolha o insumo que serve de referência.</p>
+            <p class="hint">Escolha se o tempo corresponde ao pedido, a uma folha ou a uma unidade. O app calcula o total.</p>
             <div id="production-steps" class="stack"></div>
             <button id="add-production-step" class="button light" type="button">Adicionar etapa</button>
           </section>
         </section>
         <section class="card">
-          <h2>Canal e formação do preço</h2>
-          <div class="fields">
-            <label>Canal de venda<select name="channel"><option value="direct">Venda direta</option><option value="market">Shopee</option></select></label>
-            <label>Método de precificação<select id="pricing-method"><option value="margin">Margem sobre a venda</option><option value="markup">Acréscimo sobre o custo</option></select></label>
-            <label><span id="pricing-percent-label">Margem sobre a venda (%)</span><input name="margin" inputmode="decimal"></label>
-            <p class="hint" id="pricing-method-hint">A margem é a parcela do preço de venda que sobra após os custos e taxas informados.</p>
-            <label data-market>Taxa percentual (%)<input name="rate" inputmode="decimal" placeholder="Informe a taxa"></label>
-            <label data-market>Taxa fixa total do pedido (R$)<input name="fixedFee" inputmode="decimal" placeholder="Informe a taxa"></label>
-          </div>
+          <h2 data-quick-title="4. Defina seu preço" data-full-title="Canal e formação do preço">4. Defina seu preço</h2>
+          <label><span id="pricing-percent-label">Margem sobre a venda (%)</span><input name="margin" inputmode="decimal"></label>
+          <label class="quick-only margin-slider-label">Ajustar percentual<input id="quick-margin" type="range" min="0" max="95" step="1" value="30"></label>
+          <p class="hint" id="pricing-method-hint">A margem é a parcela do preço de venda que sobra após os custos e taxas informados.</p>
+          <details class="pricing-more" id="price-more">
+            <summary>Mais opções: canal de venda e custos extras</summary>
+            <div class="fields">
+              <label>Canal de venda<select name="channel"><option value="direct">Venda direta</option><option value="market">Shopee</option></select></label>
+              <label>Método de precificação<select id="pricing-method"><option value="margin">Margem sobre a venda</option><option value="markup">Acréscimo sobre o custo</option></select></label>
+              <label>Extras do pedido inteiro (R$)<input name="extras" inputmode="decimal"></label>
+              <label data-market>Taxa percentual (%)<input name="rate" inputmode="decimal" placeholder="Informe a taxa"></label>
+              <label data-market>Taxa fixa total do pedido (R$)<input name="fixedFee" inputmode="decimal" placeholder="Informe a taxa"></label>
+            </div>
+          </details>
+          <p id="quick-price-options-note" class="hint quick-only"></p>
         </section>
-        <section class="card" id="client-details">
-          <h2>Dados para a ficha da cliente</h2>
+        <details class="card pricing-more" id="client-details">
+          <summary>Cliente e pagamento · preencher para enviar o orçamento</summary>
           <div class="fields">
             <label class="wide">Cliente cadastrada<select id="quote-customer"><option value="">Digitar sem cadastro</option></select></label>
             <label class="wide">Nome da cliente<input name="customer" maxlength="100" autocomplete="off"></label>
@@ -152,13 +181,13 @@
             <label>Pagamento<select name="payment"></select></label>
             <label>Forma de pagamento <span class="hint">(opcional)</span><input name="paymentMethod" maxlength="60" placeholder="Ex. Pix"></label>
           </div>
-        </section>
+        </details>
         <button class="button light" type="button" id="save-template">Salvar ficha do produto</button>
       </form>
       <aside>
         <section class="summary" aria-label="Resumo do orçamento">
           <h2>Resumo do orçamento</h2>
-          <span class="caption">Preço sugerido do pedido</span>
+          <span class="caption">Preço sugerido do pedido completo</span>
           <strong id="total" class="total">—</strong>
           <span id="unit-price" class="caption"></span>
           <dl id="breakdown"></dl>

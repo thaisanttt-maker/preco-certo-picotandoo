@@ -1,3 +1,4 @@
+import {setupQuickPricing} from './quick-pricing.js';
 import {quote} from './pricing.js';
 import {defaults, mergeData, validData} from './data.js';
 import {setupOperations} from './agenda.js';
@@ -24,6 +25,7 @@ let saving = false;
 let syncAgain = false;
 let pendingSync;
 let activeTemplate;
+let quickEditor;
 let followingCosts = {};
 let toastTimer;
 let toast;
@@ -111,6 +113,7 @@ function renderQuote() {
   if (missingRates) notes.push('Informe as duas taxas da Shopee. Digite zero quando uma taxa não se aplicar.');
   productionEditor.reflect(result,production,data.quantity);
   const ready = !notes.length;
+  quickEditor?.reflect(data,production,result,ready);
   $('breakdown').replaceChildren();
   $('total').textContent = ready ? money(result.total) : '—';
   $('unit-price').textContent = ready ? money(result.unitPrice) + (result.approximateUnit ? ' por unidade (aprox.)' : ' por unidade') : '';
@@ -226,6 +229,7 @@ function buildRecord(record, isTemplate) {
 }
 
 function renderProductChoices() {
+ quickEditor?.renderProducts();
  const names = new Map();
  for (const row of workspace.templates) names.set(productKey(row.form.name),row.form.name);
  for (const row of workspace.layouts) if(!names.has(productKey(row.product))) names.set(productKey(row.product),row.product);
@@ -475,11 +479,13 @@ $('quote-print').addEventListener('click', () => {
   const client = getClient();
   if (!client.customer) {
     notify('Preencha o nome da cliente para gerar a ficha.');
+    $('client-details').open=true;
     form.elements.customer.focus();
     return;
   }
   if (!validClient(client)) {
     notify('Confira a data do pedido e os dados da ficha.');
+    $('client-details').open=true;
     form.elements.orderDate.focus();
     return;
   }
@@ -511,7 +517,9 @@ function refreshNewQuoteCosts() {
 function newQuote() {
   activeTemplate = undefined;
   $('save-template').textContent = 'Salvar ficha do produto';
-  loadForm(defaults);
+  if(quickEditor?.isCompact()){
+    loadForm({...defaults,name:'',quantity:'1',unit:'piece',paper:'0',minutes:''},{materialsEnabled:true,timeEnabled:false,method:'margin',materials:[],steps:[]});
+  }else loadForm(defaults);
   loadClient();
   followingCosts = {hour:defaults.hour,print:defaults.print};
   refreshNewQuoteCosts();
@@ -521,7 +529,7 @@ $('new-product').addEventListener('click',()=>{
   newQuote();
   form.elements.name.value='';
   form.elements.yield.value='';
-  form.elements.unit.value='sheet';
+  if(!$('auto-materials').checked)form.elements.unit.value='sheet';
   renderQuote();
   location.hash='orcamento';
   openView();
@@ -537,6 +545,9 @@ $('apply-cost-settings').addEventListener('click',()=>{
   productionEditor.applyPrintSettings();
   renderQuote();
   if (values.hour === '' && values.print === '') notify('Cadastre a hora e a impressão em Meus insumos.');
+});
+quickEditor=setupQuickPricing({form,editor:productionEditor,getWorkspace:()=>workspace,newQuote,change:renderQuote,
+ chooseProduct:record=>{form.elements.name.value=record.form.name;applyRememberedProduct();}
 });
 newQuote();
 renderProductChoices();
