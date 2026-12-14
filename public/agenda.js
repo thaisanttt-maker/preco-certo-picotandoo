@@ -66,6 +66,7 @@ export function setupOperations(getWorkspace, save, notify, onPayment) {
     $('agenda-filters').append(filter);
   }
   let editingOrder;
+  let catalogUnitPrice=null;
   let photos = [];
   let photoGeneration = 0;
   let uploading = false;
@@ -236,11 +237,19 @@ export function setupOperations(getWorkspace, save, notify, onPayment) {
     if($('extra-order-items').children.length>=29)return notify('Limite de 30 produtos por encomenda.');
     $('extra-order-items').append(extraItem());combinedTotal();
   });
+  order.elements.quantity.addEventListener('input',()=>{
+    if(catalogUnitPrice===null)return;
+    const quantity=decimal(order.elements.quantity.value);
+    order.elements.total.value=Number.isSafeInteger(quantity)&&quantity>0?String(Math.round(catalogUnitPrice*100)*quantity/100):'';
+  });
+  order.elements.total.addEventListener('input',()=>{catalogUnitPrice=null;});
   order.addEventListener('input',combinedTotal);
 
   function newOrder(values = {}, existing) {
     editingOrder = existing;
-    photoGeneration++;uploading=false;photos=[...(existing?.photos??[])];
+    catalogUnitPrice=Number.isFinite(values.catalogUnitPrice)?values.catalogUnitPrice:null;
+    order.elements.quantity.min=String(values.minQuantity??1);
+    photoGeneration++;uploading=false;photos=[...(existing?.photos??values.photos??[])];
     $('order-photo-status').textContent='';renderPhotos();
     loadedRecipe = undefined;
     rulesEdited = false;
@@ -266,14 +275,14 @@ export function setupOperations(getWorkspace, save, notify, onPayment) {
     combinedTotal();
     $('order-customer').value = existing?.customerId ?? values.customerId ?? '';
     order.elements.customer.readOnly = Boolean($('order-customer').value);
-    $('order-rules').replaceChildren(...(existing ? orderItems(existing)[0].rules : []).map(ruleEditor));
+    $('order-rules').replaceChildren(...(existing ? orderItems(existing)[0].rules : values.rules??[]).map(ruleEditor));
     $('add-rule').disabled = !ws.materials.length;
     $('order-material-hint').textContent = ws.materials.length
       ? 'O saldo é atualizado ao salvar. Use “por folha ou lote” para arredondar para lotes inteiros.'
       : 'Cadastre materiais na aba Estoque para calcular a baixa dos pedidos.';
     speakError('order-error','');
     const recipe = recipeFor(order.elements.product.value);
-    if (!existing && recipe) loadRecipe(recipe);
+    if (!existing && recipe && !values.rules) loadRecipe(recipe);
     refreshRecipeHint();
     if (!$('order-dialog').open) $('order-dialog').showModal();
   }

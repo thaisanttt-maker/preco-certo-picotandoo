@@ -2,7 +2,7 @@ import {decimal} from './production.js';
 const $=id=>document.getElementById(id);
 const currency=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
 
-export function setupQuickPricing({form,editor,getWorkspace,newQuote,chooseProduct,change}){
+export function setupQuickPricing({form,editor,getWorkspace,newQuote,chooseProduct,chooseCatalogProduct,change}){
   let compact=true;
   try{compact=localStorage.getItem('picotandoo.pricing-mode')!=='complete';}catch{}
   function setMode(value){
@@ -41,12 +41,13 @@ export function setupQuickPricing({form,editor,getWorkspace,newQuote,chooseProdu
   $('quick-margin').addEventListener('input',()=>{form.elements.margin.value=$('quick-margin').value;});
   $('quick-template').addEventListener('input',()=>{
     const selected=getWorkspace().templates.find(item=>item.id===$('quick-template').value);
-    if(selected)chooseProduct(selected);else newQuote();
+    const product=getWorkspace().products.find(item=>item.active&&'catalog:'+item.id===$('quick-template').value);
+    if(selected)chooseProduct(selected);else if(product)chooseCatalogProduct(product);else newQuote();
   });
   function renderProducts(){
     const select=$('quick-template');
     const selected=select.value;
-    select.replaceChildren(new Option('Novo produto · preencher abaixo',''),...getWorkspace().templates.map(record=>new Option(record.form.name,record.id)));
+    select.replaceChildren(new Option('Novo produto · preencher abaixo',''),...getWorkspace().products.filter(item=>item.active).map(item=>new Option('Catálogo · '+item.name,'catalog:'+item.id)),...getWorkspace().templates.map(record=>new Option(record.form.name,record.id)));
     if([...select.options].some(option=>option.value===selected))select.value=selected;
   }
   function reflect(data,production,result,ready){
@@ -74,7 +75,8 @@ export function setupQuickPricing({form,editor,getWorkspace,newQuote,chooseProdu
     $('quick-price-options-note').hidden=!additional.length;
     if(compact&&data.channel==='market')$('price-more').open=true;
     const template=getWorkspace().templates.find(item=>item.form.name===data.name);
-    $('quick-template').value=template?.id??'';
+    const product=getWorkspace().products.find(item=>item.active&&item.name===data.name);
+    $('quick-template').value=product?'catalog:'+product.id:template?.id??'';
   }
   // Apply the presentation only; existing product values and formulas stay intact.
   $('orcamento').classList.toggle('quick-pricing',compact);

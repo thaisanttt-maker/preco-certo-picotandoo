@@ -1,3 +1,4 @@
+import {setupProducts} from './products.js';
 import {setupQuickPricing} from './quick-pricing.js';
 import {quote} from './pricing.js';
 import {defaults, mergeData, validData} from './data.js';
@@ -7,7 +8,7 @@ import {setupFinance} from './finance.js';
 import {productKey,rememberedLayout} from './product-memory.js';
 import {setupProductionEditor} from './production-editor.js';
 import {validProduction} from './production.js';
-import {localDay, validClient} from './operations.js';
+import {localDay, validClient, normalizeName} from './operations.js';
 import {previewClientDocument, setupPaymentSelect} from './client-document.js';
 
 const $ = id => document.getElementById(id);
@@ -63,6 +64,7 @@ function getForm() {
 }
 
 function loadForm(values,production) {
+  $('catalog-pricing-note').hidden=true;
   for (const field of Object.keys(defaults)) form.elements[field].value = values[field] ?? defaults[field];
   productionEditor.load(production);
   renderQuote();
@@ -177,7 +179,7 @@ document.addEventListener('keydown',event=>{
 });
 
 function openView() {
-  const routes = ['inicio','orcamento','clientes','financeiro','agenda','estoque','insumos','fichas','historico','dados'];
+  const routes = ['inicio','produtos','orcamento','clientes','financeiro','agenda','estoque','insumos','fichas','historico','dados'];
   const active = routes.includes(location.hash.slice(1)) ? location.hash.slice(1) : routes[0];
   for (const id of routes) $(id).hidden = id !== active;
   for (const link of document.querySelectorAll('nav a')) {
@@ -188,6 +190,7 @@ function openView() {
   if (active === 'agenda' || active === 'estoque') operations.render();
   if (active === 'financeiro') finance.render();
   if (active === 'clientes') customers.render();
+  if (active === 'produtos') products.render();
   if (active === 'agenda') customers.refreshSelectors();
   if (active === 'insumos') productionEditor.renderCatalog();
   closeMobileMenu();
@@ -335,6 +338,7 @@ async function sync(announce = false) {
     operations.render();
     customers.render();
     finance.render();
+    products.render();
     productionEditor.renderCatalog();
     refreshNewQuoteCosts();
     updateCloud(persisted ? 'Dados sincronizados com sua conta.' :
@@ -434,6 +438,7 @@ $('import').addEventListener('change', async event => {
     operations.render();
     customers.render();
     finance.render();
+    products.render();
     productionEditor.renderCatalog();
     refreshNewQuoteCosts();
     notify(persisted ? 'Dados importados.' : 'Dados abertos. O navegador falhou ao salvar a cópia local.');
@@ -476,6 +481,28 @@ const productionEditor = setupProductionEditor({
   }
 });
 $('correct-material').addEventListener('click',()=>productionEditor.focusMaterialProblem());
+const products=setupProducts({
+ getWorkspace:()=>workspace,save:savePatch,notify,changed:renderProductChoices,
+ onOrder:(product,quantity,values={})=>{
+   const template=workspace.templates.find(item=>item.id===product.templateId);
+   const names=[product.name,template?.form.name].filter(Boolean).map(normalizeName);
+   const recipe=names.map(name=>workspace.recipes.find(item=>name===normalizeName(item.product))).find(Boolean);
+   location.hash='agenda';openView();customers.refreshSelectors();
+   const unitPrice=values.unitPrice??product.unitPrice;
+   operations.newOrder({...values,product:product.name,quantity,total:Math.round(unitPrice*100)*quantity/100,
+     catalogUnitPrice:unitPrice,minQuantity:product.minQuantity,photos:product.photos??[],
+     notes:product.composition.slice(0,800),...(recipe?{rules:recipe.rules}:{})});
+ },
+ onPricing:(product,template)=>{
+   newQuote();activeTemplate=undefined;followingCosts={};
+   if(template)loadForm({...template.form,name:product.name,quantity:String(product.minQuantity)},template.production);
+   else loadForm({...getForm(),name:product.name,quantity:String(product.minQuantity),unit:'piece',paper:'0',pieceCost:'0',minutes:''},{materialsEnabled:true,timeEnabled:false,method:'margin',materials:[],steps:[]});
+   $('save-template').textContent='Salvar ficha do produto';
+   $('catalog-pricing-note').textContent='Preço de venda cadastrado: '+money(product.unitPrice)+' por unidade ou kit. '+
+     (template?'A calculadora abaixo usa os custos da ficha técnica vinculada.':'Selecione os materiais e informe o tempo para calcular os custos deste produto.');
+   $('catalog-pricing-note').hidden=false;renderQuote();location.hash='orcamento';openView();
+ }
+});
 setupPaymentSelect(form.elements.payment);
 $('quote-print').addEventListener('click', () => {
   const client = getClient();
@@ -548,7 +575,7 @@ $('apply-cost-settings').addEventListener('click',()=>{
   renderQuote();
   if (values.hour === '' && values.print === '') notify('Cadastre a hora e a impressão em Meus insumos.');
 });
-quickEditor=setupQuickPricing({form,editor:productionEditor,getWorkspace:()=>workspace,newQuote,change:renderQuote,
+quickEditor=setupQuickPricing({form,editor:productionEditor,getWorkspace:()=>workspace,newQuote,change:renderQuote,chooseCatalogProduct:product=>products.startPricing(product),
  chooseProduct:record=>{form.elements.name.value=record.form.name;applyRememberedProduct();}
 });
 newQuote();
