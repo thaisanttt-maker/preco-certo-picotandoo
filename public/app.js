@@ -161,6 +161,7 @@ document.querySelector('.home-shortcuts').addEventListener('click',event=>{
 document.querySelector('.sidebar').addEventListener('click',event=>{
   const link = event.target.closest('a[href^="#"]');
   if (!link) return;
+  if(link.hash==='#produtos'&&location.hash==='#produtos')products.show();
   focusViewHeading = menuToggle.getAttribute('aria-expanded') === 'true';
   closeMobileMenu();
   if (focusViewHeading && link.hash === location.hash) focusHeading($(link.hash.slice(1)));
@@ -190,7 +191,7 @@ function openView() {
   if (active === 'agenda' || active === 'estoque') operations.render();
   if (active === 'financeiro') finance.render();
   if (active === 'clientes') customers.render();
-  if (active === 'produtos') products.render();
+  if (active === 'produtos') products.show();
   if (active === 'agenda') customers.refreshSelectors();
   if (active === 'insumos') productionEditor.renderCatalog();
   closeMobileMenu();

@@ -71,8 +71,19 @@ export function setupProducts({getWorkspace,save,notify,onOrder,onPricing,change
       $('product-error').textContent='Confira o nome, a categoria e os valores. Use até duas casas decimais no preço e números inteiros na quantidade mínima e no prazo.';
       $('product-error').hidden=false;return;
     }
-    const ok=save({products:[product]});render();changed();
-    if(ok){$('product-dialog').close();notify('Produto salvo.');}
+    const ok=save({products:[product]});
+    if(ok){
+      $('product-search').value='';$('product-category-filter').value='';
+      $('product-show-archived').checked=!product.active;
+    }
+    render();changed();
+    if(ok){
+      $('product-dialog').close();notify('Produto salvo. Ele está aparecendo na lista.');
+      requestAnimationFrame(()=>{
+        const card=$('products-grid').querySelector('[data-product-id="'+product.id+'"]');
+        if(card){card.scrollIntoView({block:'center'});card.focus({preventScroll:true});}
+      });
+    }
     else notify('Não foi possível salvar neste navegador. Mantenha esta tela aberta e tente novamente.');
   });
   function archive(product){
@@ -93,9 +104,12 @@ export function setupProducts({getWorkspace,save,notify,onOrder,onPricing,change
     const query=$('product-search').value.trim().toLocaleLowerCase('pt-BR');
     const items=ws.products.filter(item=>(item.active||$('product-show-archived').checked)&&(!selectedCategory||item.category===selectedCategory)&&
       [item.name,item.description,item.composition].join(' ').toLocaleLowerCase('pt-BR').includes(query));
-    $('products-count').textContent=items.length+(items.length===1?' produto':' produtos');
+    const available=ws.products.filter(item=>item.active||$('product-show-archived').checked).length;
+    $('products-count').textContent=items.length===available ? items.length+(items.length===1?' produto':' produtos') :
+      'Mostrando '+items.length+' de '+available+' produtos. Limpe os filtros para ver todos.';
+    $('clear-product-filters').hidden=!query&&!selectedCategory&&!$('product-show-archived').checked;
     $('products-grid').replaceChildren(...items.map(product=>{
-      const card=el('article',undefined,'catalog-card');
+      const card=el('article',undefined,'catalog-card');card.dataset.productId=product.id;card.tabIndex=-1;
       if(product.photos?.length){const cover=button('',()=>viewPhotos(product));cover.className='catalog-cover';cover.setAttribute('aria-label','Ver fotos de '+product.name);cover.append(image(product.photos[0],product.name));card.append(cover);}
       else card.append(el('div','Adicione a foto do seu produto','catalog-no-photo'));
       const body=el('div',undefined,'catalog-body');
@@ -111,7 +125,7 @@ export function setupProducts({getWorkspace,save,notify,onOrder,onPricing,change
       actions.append(button('Editar produto',()=>open(product)),button(product.active?'Arquivar':'Restaurar',()=>archive(product)));
       body.append(actions);card.append(body);return card;
     }));
-    if(!items.length)$('products-grid').append(el('p',ws.products.length?'Nenhum produto encontrado com estes filtros.':'Cadastre seu primeiro produto com foto e preço. Suas fichas técnicas continuam disponíveis para vincular ao cadastro.','card hint'));
+    if(!items.length)$('products-grid').append(el('p',ws.products.length?(available?'Nenhum produto encontrado com estes filtros. Toque em Limpar filtros para ver seus produtos.':'Os produtos cadastrados estão arquivados. Marque Incluir arquivados para consultá-los.'):'Cadastre seu primeiro produto com foto e preço. Suas fichas técnicas continuam disponíveis para vincular ao cadastro.','card hint'));
   }
   function quoteValues(){
     if(!quoting)return null;
@@ -156,8 +170,12 @@ export function setupProducts({getWorkspace,save,notify,onOrder,onPricing,change
     const value=quoteValues();if(!value)return notify('Confira a quantidade, o preço e as datas.');
     $('product-quote-dialog').close();onOrder(quoting,value.quantity,value);
   });
+  function clearFilters(){
+    $('product-search').value='';$('product-category-filter').value='';$('product-show-archived').checked=false;render();
+  }
+  $('clear-product-filters').addEventListener('click',clearFilters);
   $('new-catalog-product').addEventListener('click',()=>open());
   for(const target of ['product-search','product-category-filter','product-show-archived'])$(target).addEventListener('input',render);
   function startPricing(product){onPricing(product,getWorkspace().templates.find(item=>item.id===product.templateId));}
-  return {render,open,startPricing};
+  return {render,open,startPricing,show:clearFilters};
 }
