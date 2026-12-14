@@ -18,6 +18,7 @@ const $=id=>document.getElementById(id);
 const money=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
 const cash=value=>money.format(value);
 const inputPrice=value=>String(value).replace('.',',');
+export const productCategories=['Topo de bolo','Sublimação','Papelaria','Kits de festa','Volta às aulas'];
 function el(tag,value,className){
   const node=document.createElement(tag);if(value!==undefined)node.textContent=value;if(className)node.className=className;return node;
 }
@@ -39,6 +40,8 @@ export function setupProducts({getWorkspace,save,notify,onOrder,onPricing,change
     editing=existing;generation++;busy=false;photos=[...(existing?.photos??[])];form.reset();
     $('product-title').textContent=existing?'Editar produto':'Cadastrar produto';
     const source=existing??{name:'',category:'',description:'',composition:'',unitPrice:'',minQuantity:1,leadDays:3,templateId:''};
+    const categories=[...new Set([...productCategories,...getWorkspace().products.map(item=>item.category),source.category].filter(Boolean))];
+    form.elements.category.replaceChildren(new Option('Selecione a categoria',''),...categories.map(name=>new Option(name,name)));
     for(const key of ['name','category','description','composition','minQuantity','leadDays'])form.elements[key].value=source[key];
     form.elements.unitPrice.value=inputPrice(source.unitPrice);
     const templates=getWorkspace().templates;

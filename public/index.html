@@ -343,8 +343,14 @@
     <h2 id="product-title">Cadastrar produto</h2>
     <div class="fields">
       <label class="wide">Nome do produto ou kit<input name="name" maxlength="100" required placeholder="Ex. Kit caixa com caneca personalizada"></label>
-      <label>Categoria<input name="category" maxlength="60" list="product-categories" placeholder="Escolha ou digite uma categoria" required></label>
-      <datalist id="product-categories"><option value="Sublimação"><option value="Papelaria"><option value="Kits de festa"><option value="Topos de bolo"><option value="Volta às aulas"></datalist>
+      <label>Categoria<select name="category" required>
+        <option value="">Selecione a categoria</option>
+        <option value="Topo de bolo">Topo de bolo</option>
+        <option value="Sublimação">Sublimação</option>
+        <option value="Papelaria">Papelaria</option>
+        <option value="Kits de festa">Kits de festa</option>
+        <option value="Volta às aulas">Volta às aulas</option>
+      </select></label>
       <label>Preço de venda por unidade ou kit (R$)<input name="unitPrice" inputmode="decimal" required placeholder="Ex. 35,00"></label>
       <label>Quantidade mínima<input name="minQuantity" type="number" min="1" max="100000" required></label>
       <label>Prazo de produção (dias)<input name="leadDays" type="number" min="0" max="3650" required><span class="hint">Zero para combinar o prazo com a cliente.</span></label>
