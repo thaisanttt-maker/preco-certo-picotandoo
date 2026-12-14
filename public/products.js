@@ -38,7 +38,7 @@ export function setupProducts({getWorkspace,save,notify,onOrder,onPricing,change
   function open(existing){
     editing=existing;generation++;busy=false;photos=[...(existing?.photos??[])];form.reset();
     $('product-title').textContent=existing?'Editar produto':'Cadastrar produto';
-    const source=existing??{name:'',category:'Outros personalizados',description:'',composition:'',unitPrice:'',minQuantity:1,leadDays:3,templateId:''};
+    const source=existing??{name:'',category:'',description:'',composition:'',unitPrice:'',minQuantity:1,leadDays:3,templateId:''};
     for(const key of ['name','category','description','composition','minQuantity','leadDays'])form.elements[key].value=source[key];
     form.elements.unitPrice.value=inputPrice(source.unitPrice);
     const templates=getWorkspace().templates;
