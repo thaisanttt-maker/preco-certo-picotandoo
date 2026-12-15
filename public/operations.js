@@ -6,7 +6,7 @@ export const paymentStatuses = {
   unknown:'Não informado', pending:'Pendente', half:'50% pago', partial:'Pagamento parcial', paid:'Pago total'
 };
 export const paymentLabel = value => paymentStatuses[Object.hasOwn(paymentStatuses,value) ? value : 'unknown'];
-export const operationalKeys = ['orders','materials','receipts','recipes'];
+export const operationalKeys = ['orders','materials','receipts','recipes','stockAdjustments'];
 export const normalizeName = value => value.trim().replace(/\s+/g,' ').toLocaleLowerCase('pt-BR');
 export const idPattern = /^[a-f0-9-]{36}$/;
 const hasId = value => typeof value === 'string' && idPattern.test(value);
@@ -45,7 +45,9 @@ export const operationalValidators = {
     (item.total === null || (Number.isFinite(item.total) && item.total >= 0 && item.total <= 1e9)) && validRules(item.rules),
   materials: item => isText(item.name) && item.name.trim() && isText(item.unit,25) && item.unit.trim() &&
     Number.isFinite(item.minimum) && item.minimum >= 0 && item.minimum <= 1e9 &&
-    Number.isSafeInteger(item.ageLimit) && item.ageLimit >= 1 && item.ageLimit <= 3650,
+    Number.isSafeInteger(item.ageLimit) && item.ageLimit >= 1 && item.ageLimit <= 3650 &&
+    (item.restockDate === undefined || dated(item.restockDate)),
+  stockAdjustments: item => hasId(item.materialId) && Number.isFinite(item.delta) && Math.abs(item.delta)>=0.000001 && Math.abs(item.delta)<=1e9 && dated(item.date),
   receipts: item => hasId(item.materialId) && isAmount(item.amount) && dated(item.date),
   recipes: item => isText(item.product) && item.product.trim() && validRules(item.rules)
 };
@@ -72,6 +74,9 @@ export function inventory(workspace, today = localDay()) {
   }
   for (const receipt of workspace.receipts) {
     if (receipt.date <= today) addEvent(receipt.materialId,{date:receipt.date,received:receipt.amount});
+  }
+  for(const adjustment of workspace.stockAdjustments??[]){
+    if(adjustment.date<=today)addEvent(adjustment.materialId,adjustment.delta>0?{date:adjustment.date,received:adjustment.delta}:{date:adjustment.date,received:0,used:-adjustment.delta});
   }
   for (const order of workspace.orders) {
     if (order.status === 'canceled' || order.stockDate > today) continue;
@@ -111,7 +116,9 @@ export function inventory(workspace, today = localDay()) {
     const agingAmount = rounded(lots.slice(first).reduce(
       (total,lot) => total + (daysBetween(lot.date,today) >= material.ageLimit ? lot.amount : 0),0
     ));
-    return {...material,balance,age,agingAmount,low:balance <= material.minimum};
+    const dates=workspace.receipts.filter(receipt=>receipt.materialId===material.id&&receipt.date<=today).map(receipt=>receipt.date);
+    const lastRestockDate=material.restockDate??dates.sort().at(-1)??'';
+    return {...material,balance,age,agingAmount,lastRestockDate,low:balance <= material.minimum};
   });
 }
 

@@ -332,3 +332,18 @@ dialog textarea{min-height:118px;margin-bottom:14px}
 
 .catalog-card:focus{outline:3px solid var(--wine);outline-offset:3px}
 .catalog-body h2{line-height:1.25}
+
+/* Estoque: quantidade, reposição e aviso de falta. */
+.global-stock-alert{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;background:#fff0df;border:1px solid #efc6a1;color:#6b3b20;border-radius:14px;padding:14px 18px;margin:0 0 20px;font-size:.9rem}
+.global-stock-alert strong{font-weight:800}
+.global-stock-alert span{flex:1;min-width:150px}
+.global-stock-alert a{font-weight:750;color:var(--wine)}
+.stock-quantity{font-size:1.6rem;font-weight:750;color:var(--dark);margin:8px 0}
+.stock-status{display:inline-block;margin:0 0 10px;font-size:.8rem;font-weight:750;color:#266b4a;background:#eaf6ee;padding:4px 10px;border-radius:20px}
+.stock-low{border-color:#e9ad90}
+.stock-low .stock-status{color:#8b3e20;background:#fff0df}
+.stock-extra{margin-top:18px}
+.stock-extra summary{cursor:pointer;color:var(--wine);font-weight:650}
+.stock-preview{padding:12px;border-radius:10px;background:var(--blush);margin:12px 0;color:var(--wine);font-weight:650}
+#material-form .hint{display:block;font-weight:400;margin-top:6px}
+@media(max-width:600px){#material-form .fields{grid-template-columns:1fr}.global-stock-alert{padding:12px}.stock-record .actions{width:100%}}

@@ -581,6 +581,7 @@ quickEditor=setupQuickPricing({form,editor:productionEditor,getWorkspace:()=>wor
 });
 newQuote();
 renderProductChoices();
+operations.render();
 openView();
 checkCloud();
 if (toast) notify(toast);

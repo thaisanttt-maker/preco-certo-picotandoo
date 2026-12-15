@@ -50,6 +50,9 @@
   <header class="workspace-header" aria-label="Ateliê Picotandoo">
     <img class="brand-banner" src="brand/papelaria-criativa.webp" alt="Picotandoo · Papelaria criativa. Thai em um cenário de papelaria rosa." width="1800" height="600" fetchpriority="high">
   </header>
+  <aside id="global-stock-alert" class="global-stock-alert" role="status" hidden>
+    <strong>Estoque baixo</strong><span id="global-stock-message"></span><a href="#estoque">Ver estoque e repor</a>
+  </aside>
   <section id="inicio" class="view" aria-labelledby="home-title">
     <header class="hero home-hero">
       <p class="home-eyebrow">Seu ateliê, bem pertinho de você</p>
@@ -255,13 +258,14 @@
     </section>
   </section>
   <section id="estoque" class="view" hidden>
-    <header class="hero"><h1>Estoque</h1><p>Acompanhe o saldo, registre compras e encontre materiais parados.</p></header>
-    <button class="button light" id="new-material" type="button">Novo material</button>
-    <h2 class="stock-heading">Alertas de estoque</h2>
+    <header class="hero"><h1>Estoque</h1><p>Veja quanto você tem, registre reposições e saiba quando comprar mais.</p></header>
+    <button class="button light" id="new-material" type="button">Cadastrar estoque</button>
+    <h2 class="stock-heading">Materiais que precisam de reposição</h2>
     <div class="stack" id="stock-alerts"></div>
     <h2 class="stock-heading">Materiais cadastrados</h2>
     <div class="stack" id="stock-list"></div>
-    <h2 class="stock-heading">Entradas recentes</h2>
+    <details class="card stock-extra"><summary>Materiais parados <span id="stock-aging-count"></span></summary><div id="stock-aging-alerts"></div></details>
+    <h2 class="stock-heading">Reposições recentes</h2>
     <div class="stack" id="receipts-list"></div>
   </section>
   <section id="insumos" class="view" hidden>
@@ -459,32 +463,38 @@
 </dialog>
 <dialog id="material-dialog">
   <form id="material-form">
-    <h2 id="material-title">Novo material</h2>
+    <h2 id="material-title">Cadastrar estoque</h2>
     <div class="fields">
-      <label>Nome do material<input name="name" maxlength="100" required></label>
-      <label>Unidade de controle<input name="unit" maxlength="25" placeholder="Ex. folhas, peças, metros" required></label>
-      <label>Alerta de saldo em<input name="minimum" inputmode="decimal" required></label>
-      <label>Alerta de estoque antigo após (dias)<input name="ageLimit" type="number" min="1" max="3650" required></label>
+      <label class="wide">Nome do material<input name="name" maxlength="100" required placeholder="Ex. Lamicote 250"></label>
+      <label>Como você conta esse material?<select name="unit" required></select></label>
+      <label>Quantidade que tenho agora<input name="quantity" inputmode="decimal" required placeholder="Ex. 250"></label>
+      <label>Data da última reposição<input name="restockDate" type="date" required></label>
+      <label>Avisar quando restarem<input name="minimum" inputmode="decimal" required placeholder="Ex. 10"><span class="hint">O alerta aparece com esta quantidade ou menos.</span></label>
     </div>
-    <p class="hint">Na unidade de controle, escreva “folhas”, “peças” ou “metros”. Depois de salvar, use Registrar entrada para informar a quantidade e a data da compra. Se você não souber a data, use a data do cadastro.</p>
+    <p id="stock-count-hint" class="hint">Informe o total que você tem hoje. Nas próximas compras, use Repor estoque para somar o que chegou.</p>
+    <p id="stock-unit-hint" class="hint" hidden>A unidade já é usada nos seus registros e pedidos.</p>
+    <details class="pricing-more" id="stock-advanced"><summary>Mais opções: material parado</summary>
+      <label>Alertar sobre material parado após quantos dias?<input name="ageLimit" type="number" min="1" max="3650" required></label>
+    </details>
     <p class="form-error" id="material-error" role="alert" hidden></p>
     <div class="actions row">
-      <button type="submit" class="button primary">Salvar material</button>
+      <button type="submit" class="button primary">Salvar estoque</button>
       <button type="button" class="button light" data-close="material-dialog">Fechar</button>
     </div>
   </form>
 </dialog>
 <dialog id="receipt-dialog">
   <form id="receipt-form">
-    <h2>Registrar entrada</h2>
+    <h2>Repor estoque</h2>
     <p class="hint" id="receipt-material"></p>
     <div class="fields">
-      <label>Quantidade recebida<input name="amount" inputmode="decimal" required></label>
-      <label>Data da entrada<input name="date" type="date" required></label>
+      <label>Quantidade que chegou<input name="amount" inputmode="decimal" required></label>
+      <label>Data da reposição<input name="date" type="date" required></label>
     </div>
+    <p id="receipt-preview" class="stock-preview" role="status"></p>
     <p class="form-error" id="receipt-error" role="alert" hidden></p>
     <div class="actions row">
-      <button type="submit" class="button primary">Salvar entrada</button>
+      <button type="submit" class="button primary">Salvar reposição</button>
       <button type="button" class="button light" data-close="receipt-dialog">Fechar</button>
     </div>
   </form>

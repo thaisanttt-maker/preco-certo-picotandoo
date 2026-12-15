@@ -110,6 +110,8 @@ export function setupOperations(getWorkspace, save, notify, onPayment) {
   });
   $('order-dialog').addEventListener('close',()=>{photoGeneration++;uploading=false;});
   let editingMaterial;
+  let materialQuantityAtOpen='';
+  let materialUnitLocked=false;
   let receiptMaterial;
   let loadedRecipe;
   let rulesEdited = false;
@@ -298,15 +300,28 @@ export function setupOperations(getWorkspace, save, notify, onPayment) {
   function openMaterial(existing) {
     editingMaterial = existing;
     materialForm.reset();
-    fields(materialForm,{name:existing?.name ?? '',unit:existing?.unit ?? '',
-      minimum:existing?.minimum ?? 0,ageLimit:existing?.ageLimit ?? 60});
-    const ws = getWorkspace();
-    const inUse = existing && (ws.receipts.some(item=>item.materialId===existing.id) ||
-      [...ws.orders,...ws.recipes].some(item=>item.rules.some(rule=>rule.materialId===existing.id)));
-    materialForm.elements.unit.readOnly = Boolean(inUse && hasUnitName(existing.unit));
-    $('material-title').textContent = existing ? 'Editar material' : 'Novo material';
-    speakError('material-error','');
-    $('material-dialog').showModal();
+    const ws=getWorkspace();
+    const stock=existing?inventory(ws).find(item=>item.id===existing.id):null;
+    const inUse=existing && (ws.receipts.some(item=>item.materialId===existing.id) ||
+      (ws.stockAdjustments??[]).some(item=>item.materialId===existing.id) ||
+      ws.orders.some(item=>orderConsumption(item).has(existing.id)) ||
+      ws.recipes.some(item=>item.rules.some(rule=>rule.materialId===existing.id)));
+    materialUnitLocked=Boolean(inUse&&hasUnitName(existing.unit));
+    const units=['folhas','unidades','peças','metros','centímetros','gramas','mililitros'];
+    if(existing?.unit&&hasUnitName(existing.unit)&&!units.includes(existing.unit))units.push(existing.unit);
+    options(materialForm.elements.unit,units.map(unit=>[unit,unit[0].toLocaleUpperCase('pt-BR')+unit.slice(1)]));
+    materialQuantityAtOpen=stock?String(stock.balance):'';
+    fields(materialForm,{name:existing?.name??'',unit:existing&&hasUnitName(existing.unit)?existing.unit:'folhas',
+      quantity:materialQuantityAtOpen,restockDate:stock?.lastRestockDate||localDay(),minimum:existing?.minimum??'',ageLimit:existing?.ageLimit??60});
+    materialForm.elements.unit.disabled=materialUnitLocked;
+    materialForm.elements.restockDate.max=localDay();
+    $('stock-unit-hint').hidden=!materialUnitLocked;
+    $('stock-advanced').open=false;
+    $('stock-count-hint').textContent=stock?.balance<0?
+      'Os pedidos registrados consomem mais do que as entradas cadastradas. Informe a quantidade que você tem hoje para conferir o estoque.':
+      'Informe o total que você tem hoje. Nas próximas compras, use Repor estoque para somar o que chegou.';
+    $('material-title').textContent=existing?'Atualizar estoque':'Cadastrar estoque';
+    speakError('material-error','');$('material-dialog').showModal();
   }
 
   function openReceipt(material) {
@@ -316,6 +331,7 @@ export function setupOperations(getWorkspace, save, notify, onPayment) {
     receiptForm.elements.date.value = localDay();
     receiptForm.elements.date.max = localDay();
     speakError('receipt-error','');
+    receiptPreview();
     $('receipt-dialog').showModal();
   }
 
@@ -401,28 +417,48 @@ export function setupOperations(getWorkspace, save, notify, onPayment) {
   });
   materialForm.addEventListener('submit',event=>{
     event.preventDefault();
-    const input = new FormData(materialForm);
-    const material = {...changed(editingMaterial),name:input.get('name').trim(),
-      unit:input.get('unit').trim(),minimum:decimal(input.get('minimum')),ageLimit:decimal(input.get('ageLimit'))};
-    if (!hasUnitName(material.unit)) {
-      return speakError('material-error','Informe uma unidade como folhas, peças ou metros. Para informar a quantidade, use Registrar entrada.');
+    const input=new FormData(materialForm),ws=getWorkspace();
+    const current=editingMaterial?inventory(ws).find(item=>item.id===editingMaterial.id):null;
+    const quantityText=input.get('quantity').trim(),quantity=decimal(quantityText);
+    const counted=!editingMaterial||quantityText!==materialQuantityAtOpen;
+    const previous=editingMaterial?ws.materials.find(item=>item.id===editingMaterial.id):undefined;
+    const material={...previous,...changed(previous),name:input.get('name').trim(),
+      unit:materialUnitLocked?editingMaterial.unit:input.get('unit'),minimum:decimal(input.get('minimum')),ageLimit:decimal(input.get('ageLimit')),restockDate:input.get('restockDate')};
+    if(!operationalValidators.materials(material)||!hasUnitName(material.unit)||material.restockDate>localDay())
+      return speakError('material-error','Confira o nome, a data da reposição e a quantidade para o alerta. A data deve ser até hoje.');
+    if(counted&&(!Number.isFinite(quantity)||quantity<0||quantity>1e9||Math.abs(quantity*1e6-Math.round(quantity*1e6))>0.00001))
+      return speakError('material-error','Informe a quantidade que você tem: zero ou mais, com até seis casas decimais.');
+    if(ws.materials.some(item=>item.id!==material.id&&normalizeName(item.name)===normalizeName(material.name)))
+      return speakError('material-error','Já existe um material com esse nome. Use Editar estoque ou Repor estoque no cadastro existente.');
+    const patch={materials:[material]};
+    if(!editingMaterial&&quantity>0)patch.receipts=[{...changed(),materialId:material.id,amount:quantity,date:material.restockDate}];
+    if(editingMaterial&&counted){
+      const delta=Math.round((quantity-current.balance)*1e6)/1e6;
+      if(delta!==0){
+        const adjustment={...changed(),materialId:material.id,delta,date:localDay()};
+        if(!operationalValidators.stockAdjustments(adjustment))return speakError('material-error','Confira a quantidade informada.');
+        patch.stockAdjustments=[adjustment];
+      }
     }
-    if (!operationalValidators.materials(material)) return speakError('material-error','Confira o nome, a unidade e os limites dos alertas.');
-    if (getWorkspace().materials.some(item=>item.id!==material.id && normalizeName(item.name)===normalizeName(material.name))) {
-      return speakError('material-error','Já existe um material com esse nome.');
-    }
-    $('material-dialog').close();
-    update({materials:[material]},'Material salvo.');
+    $('material-dialog').close();update(patch,'Estoque salvo. A quantidade e os alertas foram atualizados.');
   });
+  function receiptPreview(){
+    if(!receiptMaterial)return;
+    const stock=inventory(getWorkspace()).find(item=>item.id===receiptMaterial.id);
+    const amount=decimal(receiptForm.elements.amount.value);
+    $('receipt-preview').textContent='Quantidade atual: '+pretty(stock?.balance??0)+' '+receiptMaterial.unit+
+      (Number.isFinite(amount)&&amount>0?' · Após a reposição: '+pretty((stock?.balance??0)+amount)+' '+receiptMaterial.unit:'');
+  }
+  receiptForm.addEventListener('input',receiptPreview);
   receiptForm.addEventListener('submit',event=>{
     event.preventDefault();
-    const input = new FormData(receiptForm);
-    const receipt = {...changed(),materialId:receiptMaterial.id,amount:decimal(input.get('amount')),date:input.get('date')};
-    if (!operationalValidators.receipts(receipt) || receipt.date > localDay()) {
-      return speakError('receipt-error','Informe uma quantidade positiva e uma data de entrada até hoje.');
-    }
-    $('receipt-dialog').close();
-    update({receipts:[receipt]},'Entrada registrada. Estoque atualizado.');
+    const input=new FormData(receiptForm);
+    const receipt={...changed(),materialId:receiptMaterial.id,amount:decimal(input.get('amount')),date:input.get('date')};
+    if(!operationalValidators.receipts(receipt)||receipt.date>localDay())return speakError('receipt-error','Informe quanto chegou e uma data de reposição até hoje.');
+    const previous=getWorkspace().materials.find(item=>item.id===receiptMaterial.id);
+    const stock=inventory(getWorkspace()).find(item=>item.id===receiptMaterial.id);
+    const material={...previous,...changed(previous),restockDate:[stock?.lastRestockDate??'',receipt.date].sort().at(-1)};
+    $('receipt-dialog').close();update({receipts:[receipt],materials:[material]},'Reposição salva. Quantidade atualizada.');
   });
 
   function orderCard(entry, stock) {
@@ -534,36 +570,38 @@ export function setupOperations(getWorkspace, save, notify, onPayment) {
   }
 
   function renderStock(ws, stock) {
-    const alerts = [];
-    const articles = [];
-    for (const item of stock) {
-      const balance = pretty(item.balance)+' '+item.unit;
-      if (item.low) {
-        const description = item.balance < 0 ? 'Faltam '+pretty(-item.balance)+' '+item.unit
-          : 'Saldo de '+balance+', no limite de reposição';
-        alerts.push(node('p',item.name+' · '+description+'.','stock-alert'));
+    const alerts=[],aging=[],articles=[];
+    const low=stock.filter(item=>item.low);
+    $('global-stock-alert').hidden=!low.length;
+    $('global-stock-message').textContent=low.length?(low.length===1?'1 material precisa de reposição: ':low.length+' materiais precisam de reposição: ')+
+      low.slice(0,3).map(item=>item.name).join(', ')+(low.length>3?' e mais '+(low.length-3):'')+'.':'';
+    for(const item of stock){
+      const balance=pretty(item.balance)+' '+item.unit;
+      if(item.low){
+        const description=item.balance<0?'Os pedidos registrados indicam falta de '+pretty(-item.balance)+' '+item.unit:
+          item.balance===0?'O material acabou':'Restam '+balance;
+        alerts.push(node('p',item.name+' · '+description+'. Reponha o estoque.','stock-alert'));
       }
-      if (item.agingAmount > 0) alerts.push(node('p',item.name+' · '+pretty(item.agingAmount)+' '+item.unit+
-        ' no estoque há '+item.ageLimit+' dias ou mais. Entrada mais antiga há '+item.age+' dias.','stock-alert'));
-      const card = node('article',undefined,'card record');
-      const details = node('div');
-      const actions = node('div',undefined,'actions row');
-      details.append(node('h3',item.name),node('p','Saldo: '+balance,'hint'),
-        node('p','Alerta em '+pretty(item.minimum)+' '+item.unit+' · Estoque antigo após '+item.ageLimit+' dias','hint'));
-      actions.append(button('Registrar entrada',()=>openReceipt(item)),button('Editar material',()=>openMaterial(item)));
-      card.append(details,actions);
-      articles.push(card);
+      if(item.agingAmount>0)aging.push(node('p',item.name+' · '+pretty(item.agingAmount)+' '+item.unit+' há '+item.ageLimit+' dias ou mais.','stock-alert'));
+      const card=node('article',undefined,'card record stock-record');card.classList.toggle('stock-low',item.low);
+      const details=node('div'),actions=node('div',undefined,'actions row');
+      details.append(node('h3',item.name),node('p',item.balance<0?'Faltam '+pretty(-item.balance)+' '+item.unit:balance,'stock-quantity'),
+        node('p',item.low?'Precisa repor':'Estoque em dia','stock-status'),
+        node('p','Última reposição: '+(item.lastRestockDate?showDate(item.lastRestockDate):'não informada'),'hint'),
+        node('p','Avisar com '+pretty(item.minimum)+' '+item.unit+' ou menos.','hint'));
+      actions.append(button('Repor estoque',()=>openReceipt(item)),button('Editar estoque',()=>openMaterial(item)));
+      card.append(details,actions);articles.push(card);
     }
-    $('stock-alerts').replaceChildren(...(alerts.length ? alerts : [node('p','Nenhum alerta de estoque.','hint')]));
-    $('stock-list').replaceChildren(...(articles.length ? articles :
-      [node('p','Cadastre um material e registre a primeira entrada.','hint')]));
-    const byId = new Map(stock.map(item=>[item.id,item]));
-    const receipts = [...ws.receipts].sort((a,b)=>b.date.localeCompare(a.date) || b.updated-a.updated).slice(0,12)
-      .map(receipt=>{
-        const item = byId.get(receipt.materialId);
-        return node('p',[showDate(receipt.date),item?.name ?? 'Material',pretty(receipt.amount)+' '+(item?.unit ?? '')].join(' · '),'card');
-      });
-    $('receipts-list').replaceChildren(...(receipts.length ? receipts : [node('p','Nenhuma entrada registrada.','hint')]));
+    $('stock-alerts').replaceChildren(...(alerts.length?alerts:[node('p','Tudo certo: nenhum material abaixo do limite de reposição.','hint')]));
+    $('stock-aging-count').textContent='('+aging.length+')';
+    $('stock-aging-alerts').replaceChildren(...(aging.length?aging:[node('p','Nenhum material parado por muito tempo.','hint')]));
+    $('stock-list').replaceChildren(...(articles.length?articles:[node('p','Toque em Cadastrar estoque e informe a quantidade que você já tem.','hint')]));
+    const byId=new Map(stock.map(item=>[item.id,item]));
+    const receipts=[...ws.receipts].sort((a,b)=>b.date.localeCompare(a.date)||b.updated-a.updated).slice(0,12).map(receipt=>{
+      const item=byId.get(receipt.materialId);
+      return node('p',[showDate(receipt.date),item?.name??'Material','+ '+pretty(receipt.amount)+' '+(item?.unit??'')].join(' · '),'card');
+    });
+    $('receipts-list').replaceChildren(...(receipts.length?receipts:[node('p','As reposições que você registrar aparecerão aqui.','hint')]));
   }
 
   function render() {
