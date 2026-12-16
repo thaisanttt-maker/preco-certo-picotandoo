@@ -105,6 +105,7 @@
             <label>Rendimento<select name="method"><option value="confirmed">Confirmado no corte</option><option value="estimate">Estimar pela área útil</option></select></label>
             <label id="yield" class="wide">Quantidade por folha A4 — peças ou artes<input name="yield" inputmode="numeric" placeholder="Ex. 9 adesivos ou 2 artes de caneca"></label>
             <p class="hint wide">Este rendimento fica salvo na ficha do produto. Para canecas, informe quantas artes imprime por folha e inclua o custo de cada caneca em Material por peça ou kit.</p>
+            <label class="wide">Folhas realmente utilizadas (opcional)<input id="manual-used-sheets" inputmode="numeric" placeholder="Ex. 7"><span class="hint" id="manual-sheets-note">Deixe em branco para calcular pelo rendimento. Use para conferir uma produção já realizada.</span></label>
             <div id="dimensions" class="fields wide" hidden>
               <label>Largura da peça (cm)<input name="width" inputmode="decimal"></label>
               <label>Altura da peça (cm)<input name="height" inputmode="decimal"></label>
@@ -143,6 +144,12 @@
         </section>
         <section class="card" id="production-time-card">
           <h2 data-quick-title="3. Tempo de produção" data-full-title="Tempo e mão de obra">3. Tempo de produção</h2>
+          <div class="actions row time-modes" role="group" aria-label="Como calcular o tempo">
+            <button id="time-total-mode" class="button light" type="button">Tempo total</button>
+            <button id="time-machine-mode" class="button light" type="button">Impressão e corte</button>
+            <button id="time-steps-mode" class="button light" type="button">Outras etapas</button>
+          </div>
+          <p class="hint">Para usar o tempo da máquina, escolha Impressão e corte. Informe minutos e segundos, como 2:31.</p>
           <label id="total-time-label">Minutos para fazer o pedido inteiro<input name="minutes" inputmode="decimal" placeholder="Ex. 20"><span class="hint">Inclua impressão, corte, montagem e embalagem. Não é o tempo de uma peça.</span></label>
           <p id="quick-hour-note" class="hint quick-only"></p>
           <details class="pricing-more" id="time-more">
@@ -155,7 +162,7 @@
           </details>
           <section id="time-calculator" class="production-panel" hidden>
             <h3>Etapas de produção</h3>
-            <p class="hint">Escolha se o tempo corresponde ao pedido, a uma folha ou a uma unidade. O app calcula o total.</p>
+            <p class="hint">Informe o tempo que a máquina leva em uma folha, como 2:31 na impressão e 1:40 no corte. O app multiplica pelas folhas necessárias ou realmente utilizadas. Você também pode escolher Pedido completo.</p>
             <div id="production-steps" class="stack"></div>
             <button id="add-production-step" class="button light" type="button">Adicionar etapa</button>
           </section>

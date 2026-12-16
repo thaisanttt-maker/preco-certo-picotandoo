@@ -347,3 +347,9 @@ dialog textarea{min-height:118px;margin-bottom:14px}
 .stock-preview{padding:12px;border-radius:10px;background:var(--blush);margin:12px 0;color:var(--wine);font-weight:650}
 #material-form .hint{display:block;font-weight:400;margin-top:6px}
 @media(max-width:600px){#material-form .fields{grid-template-columns:1fr}.global-stock-alert{padding:12px}.stock-record .actions{width:100%}}
+
+.time-modes{margin:0 0 14px;gap:8px}
+.time-modes [aria-pressed=true]{background:var(--wine);border-color:var(--wine);color:#fff}
+#production-steps .production-row h4{font-size:1.05rem;color:var(--wine)}
+#production-steps [data-key=minutes]{font-variant-numeric:tabular-nums;font-size:1.15rem}
+@media(max-width:600px){.time-modes .button{flex:1;font-size:.8rem}.quick-pricing #production-steps .fields{grid-template-columns:1fr}}

@@ -1,4 +1,4 @@
-import {blankProduction,calculateProduction,decimal} from './production.js';
+import {blankProduction,calculateProduction,decimal,sheetOverride} from './production.js';
 export {decimal};
 
 export function estimateLayout({width, height, usableWidth, usableHeight, gap}) {
@@ -41,7 +41,11 @@ export function quote(data, production = blankProduction) {
   if (rate >= 100 || (!markup && values.margin + rate >= 100)) {
     errors.push(markup ? 'A taxa percentual precisa ficar abaixo de 100%.' : 'A margem e a taxa percentual somadas precisam ficar abaixo de 100%.');
   }
-  const sheets = sheetOrder ? Math.ceil(quantity / yieldPerSheet) : 0;
+  const requiredSheets=sheetOrder?Math.ceil(quantity/yieldPerSheet):0;
+  const actualSheets=sheetOrder&&sheetOverride(production.manualSheets,production.manualSheetsQuantity,quantity);
+  const sheets=actualSheets?decimal(production.manualSheets):requiredSheets;
+  if(actualSheets&&(!Number.isSafeInteger(sheets)||sheets<requiredSheets||sheets>100000))
+    errors.push('Confira as folhas utilizadas: este pedido precisa de pelo menos '+requiredSheets+' folhas pelo rendimento informado.');
   const breakdown = calculateProduction(production,quantity,sheets);
   errors.push(...breakdown.errors);
   if (errors.length) return {errors,estimate,breakdown};
@@ -60,6 +64,6 @@ export function quote(data, production = blankProduction) {
   const unitPrice = total / quantity;
   const approximateUnit = round(round(unitPrice) * quantity) !== total;
   const fees = total * rate / 100 + fixedFee;
-  return {errors,estimate,breakdown,sheets,yieldPerSheet,material,labor,minutes,cost,unitPrice,approximateUnit,total,fees,
+  return {errors,estimate,breakdown,sheets,actualSheets,yieldPerSheet,material,labor,minutes,cost,unitPrice,approximateUnit,total,fees,
     profit:total - cost - fees};
 }

@@ -7,7 +7,7 @@ import {setupCustomers} from './customers.js';
 import {setupFinance} from './finance.js';
 import {productKey,rememberedLayout} from './product-memory.js';
 import {setupProductionEditor} from './production-editor.js';
-import {validProduction} from './production.js';
+import {validProduction,durationLabel} from './production.js';
 import {localDay, validClient, normalizeName} from './operations.js';
 import {previewClientDocument, setupPaymentSelect} from './client-document.js';
 
@@ -129,17 +129,23 @@ function renderQuote() {
   }
   if (sheet) {
     addMetric(estimate ? 'Peças por folha (estimativa)' : 'Peças por folha', result.yieldPerSheet);
-    addMetric('Folhas A4 necessárias', result.sheets);
+    addMetric(result.actualSheets?'Folhas A4 realmente utilizadas':'Folhas A4 necessárias', result.sheets);
   }
   if (production.materialsEnabled && result.breakdown.materials.filter(item=>item.capacity!==null).length === 1) {
     const paper = result.breakdown.materials.find(item=>item.capacity!==null);
-    addMetric('Folhas necessárias',paper.used);
+    addMetric(paper.actual?'Folhas realmente utilizadas':'Folhas necessárias',paper.used);
     addMetric('Capacidade de produção',paper.capacity+' peças');
     addMetric('Capacidade excedente',paper.surplus+' peças');
   }
   addMetric('Materiais e impressão',money(result.material));
   if (production.materialsEnabled) addMetric('Material por peça ou kit',money(result.material/Number(data.quantity.replace(',','.'))));
-  if (production.timeEnabled) addMetric('Tempo total',new Intl.NumberFormat('pt-BR',{maximumFractionDigits:3}).format(result.minutes)+' min');
+  if(production.timeEnabled){
+    for(const [process,label] of [['print','Tempo de impressão'],['cut','Tempo de corte']]){
+      const times=result.breakdown.stepTimes.filter(step=>step.process===process);
+      if(times.length)addMetric(label,durationLabel(times.reduce((sum,step)=>sum+step.minutes,0)));
+    }
+    addMetric('Tempo total',durationLabel(result.minutes));
+  }
   addMetric('Mão de obra',money(result.labor));
   addMetric('Custo de produção',money(result.cost));
   if (market) addMetric('Taxas do canal',money(result.fees));

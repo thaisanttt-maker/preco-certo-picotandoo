@@ -59,7 +59,7 @@ export function setupQuickPricing({form,editor,getWorkspace,newQuote,chooseProdu
     $('use-material-catalog').setAttribute('aria-pressed',String(automatic));
     $('use-manual-material').setAttribute('aria-pressed',String(!automatic));
     $('total-time-label').hidden=compact&&production.timeEnabled;
-    if(production.timeEnabled)$('time-more').open=true;
+
     const hour=decimal(data.hour),minutes=decimal(data.minutes);
     $('quick-hour-note').textContent=Number.isFinite(hour)?
       'Sua hora: '+currency.format(hour)+' · '+(ready?'Mão de obra deste pedido: '+currency.format(result.labor):'O custo será calculado pelo tempo informado.'):

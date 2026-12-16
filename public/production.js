@@ -3,6 +3,25 @@ export function decimal(raw) {
   return /^\d+(?:[.,]\d+)?$/.test(value) ? Number(value.replace(',', '.')) : NaN;
 }
 
+export function durationMinutes(raw){
+  const value=String(raw??'').trim();
+  const match=/^(\d+):([0-5]\d)$/.exec(value);
+  return match?String((Number(match[1])*60+Number(match[2]))/60):value;
+}
+export function durationInput(raw){
+  const minutes=decimal(raw),seconds=minutes*60;
+  if(!Number.isFinite(seconds)||Math.abs(seconds-Math.round(seconds))>1e-8)return String(raw??'');
+  const whole=Math.round(seconds);return Math.floor(whole/60)+':'+String(whole%60).padStart(2,'0');
+}
+export function durationLabel(minutes){
+  const seconds=minutes*60;if(!Number.isFinite(seconds))return '—';
+  const whole=Math.round(seconds*1000)/1000,m=Math.floor(whole/60),s=whole-m*60;
+  return m+' min '+new Intl.NumberFormat('pt-BR',{maximumFractionDigits:3}).format(s)+' s';
+}
+export function sheetOverride(count,forQuantity,quantity){
+  return typeof count==='string'&&count.trim()!==''&&(!forQuantity||decimal(forQuantity)===quantity);
+}
+
 export const measures = {sheet:'Folha',unit:'Unidade',m:'Metro',cm:'Centímetro',g:'Grama',ml:'Mililitro'};
 export const processes = {art:'Criação da arte',print:'Impressão',cut:'Corte',assembly:'Montagem',
   finish:'Acabamento',pack:'Embalagem',other:'Outros processos'};
@@ -39,13 +58,14 @@ export function validSupply(item) {
 
 export function validProduction(item) {
   if (!item || typeof item.materialsEnabled !== 'boolean' || typeof item.timeEnabled !== 'boolean' ||
+      ['manualSheets','manualSheetsQuantity'].some(field=>item[field]!==undefined&&!text(item[field],32)) ||
       !['margin','markup'].includes(item.method) || !Array.isArray(item.materials) || item.materials.length > 40 ||
       !Array.isArray(item.steps) || item.steps.length > 40) return false;
   return item.materials.every(row=>row && key(row.id) && (row.supplyId === '' || key(row.supplyId)) &&
     text(row.name) && isUnit(row.purchaseUnit) && isUnit(row.useUnit) &&
     ['price','size','amount','yield','impression'].every(field=>text(row[field],32)) &&
     (row.consumptionMode === undefined || ['length','area'].includes(row.consumptionMode)) &&
-    ['rollWidth','pieceWidth','pieceHeight','pieces'].every(field=>row[field] === undefined || text(row[field],32))) &&
+    ['rollWidth','pieceWidth','pieceHeight','pieces','actualSheets','actualQuantity'].every(field=>row[field] === undefined || text(row[field],32))) &&
     item.steps.every(row=>row && Object.hasOwn(processes,row.process) && Object.hasOwn(bases,row.basis) &&
       text(row.minutes,32) && (row.sheetId === '' || row.sheetId === 'manual' || key(row.sheetId)));
 }
@@ -64,6 +84,8 @@ export function materialProblems(row) {
     add('size','Informe a quantidade que veio no pacote ou o comprimento do rolo. Exemplo: 250 folhas.');
   else if(perSheet && !Number.isInteger(size))add('size','A quantidade de folhas no pacote precisa ser um número inteiro, como 1, 50 ou 250.');
   if(perSheet){
+    if(row.actualSheets && (!Number.isSafeInteger(decimal(row.actualSheets))||decimal(row.actualSheets)<1||decimal(row.actualSheets)>100000))
+      add('actualSheets','Informe uma quantidade inteira de folhas utilizadas ou deixe em branco para calcular automaticamente.');
     const count=decimal(row.yield);
     if(!Number.isSafeInteger(count)||count<1||count>100000)
       add('yield','Informe quantas peças cabem em UMA folha. Exemplo: 20 apliques por folha.');
@@ -121,13 +143,20 @@ export function calculateProduction(model,quantity,manualSheets = 0) {
     seen.add(nameKey);
     if (row.supplyId) seen.add(row.supplyId);
     const unitCost = price / size;
-    const used = perSheet ? Math.ceil(quantity / yieldPerSheet) : perPiece * quantity;
+    const minimumSheets=perSheet?Math.ceil(quantity/yieldPerSheet):0;
+    const actual=perSheet&&sheetOverride(row.actualSheets,row.actualQuantity,quantity);
+    const used=perSheet?(actual?decimal(row.actualSheets):minimumSheets):perPiece*quantity;
+    if(actual&&used<minimumSheets){
+      const message='Material '+(index+1)+' ('+row.name+'): com o rendimento informado, este pedido precisa de pelo menos '+minimumSheets+' folhas. Confira as folhas utilizadas ou o rendimento.';
+      errors.push(message);issues.push({id:row.id,field:'actualSheets',message});continue;
+    }
     const capacity = perSheet ? used * yieldPerSheet : null;
-    materials.push({id:row.id,name:row.name,useUnit:row.useUnit,unitCost,used,capacity,
+    materials.push({id:row.id,name:row.name,actual,useUnit:row.useUnit,unitCost,used,capacity,
       surplus:perSheet ? capacity - quantity : null,area:areaMode ? pieceWidth*pieceHeight*pieces*quantity : null,cost:used * (unitCost + (perSheet ? impression : 0))});
   }
 
   let minutes = 0;
+  const stepTimes=[];
   if (model.timeEnabled && !model.steps.length) errors.push('Adicione uma etapa de produção.');
   for (const [index,row] of (model.timeEnabled ? model.steps : []).entries()) {
     const duration = decimal(row.minutes);
@@ -139,10 +168,11 @@ export function calculateProduction(model,quantity,manualSheets = 0) {
         manualSheets;
     }
     if (!nonnegative(duration) || !(multiplier > 0)) {
-      errors.push('Confira o tempo e a base de cálculo da etapa '+(index+1)+'.');
+      errors.push(!nonnegative(duration)?processes[row.process]+': informe o tempo em minutos:segundos (ex. 2:31) ou em minutos decimais.':processes[row.process]+': selecione o material para contar as folhas.');
       continue;
     }
     minutes += duration * multiplier;
+    stepTimes.push({process:row.process,basis:row.basis,minutes:duration*multiplier,multiplier});
   }
-  return {errors,issues,materials,minutes,material:materials.reduce((total,line)=>total+line.cost,0)};
+  return {errors,issues,materials,stepTimes,minutes,material:materials.reduce((total,line)=>total+line.cost,0)};
 }

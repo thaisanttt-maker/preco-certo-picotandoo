@@ -1,4 +1,4 @@
-import {blankProduction,bases,conversion,costSettingsId,decimal,measures,processes,validCostSettings,validSupply} from './production.js';
+import {blankProduction,bases,conversion,costSettingsId,decimal,durationMinutes,durationInput,measures,processes,validCostSettings,validSupply} from './production.js';
 import {localDay} from './operations.js';
 
 const $ = id => document.getElementById(id);
@@ -6,7 +6,7 @@ const money = new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
 const number = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:6});
 const formMoney = new Intl.NumberFormat('pt-BR',{useGrouping:false,minimumFractionDigits:2,maximumFractionDigits:2});
 const materialSeed = {supplyId:'',name:'',price:'',size:'',purchaseUnit:'sheet',useUnit:'sheet',
-  yield:'',impression:'',amount:'1',consumptionMode:'length',rollWidth:'',pieceWidth:'',pieceHeight:'',pieces:'1'};
+  yield:'',actualSheets:'',impression:'',amount:'1',consumptionMode:'length',rollWidth:'',pieceWidth:'',pieceHeight:'',pieces:'1'};
 const stepSeed = {process:'art',basis:'order',minutes:'',sheetId:''};
 const supplySeed = {name:'',category:'',price:'',size:'',purchaseUnit:'sheet',supplier:'',priceDate:'',impression:'',rollWidth:''};
 
@@ -103,7 +103,7 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
     const allowed = Object.entries(measures).filter(([unit])=>Number.isFinite(conversion(purchase,unit)));
     optionList(use,allowed,allowed.some(([id])=>id===use.value) ? use.value : purchase==='m' ? 'cm' : purchase);
     const sheet = use.value === 'sheet';
-    for (const key of ['yield','impression']) get(row,key).parentElement.hidden = !sheet;
+    for (const key of ['yield','actualSheets','impression']) get(row,key).parentElement.hidden = !sheet;
     const roll = ['m','cm'].includes(purchase);
     const area = roll && get(row,'consumptionMode').value === 'area';
     get(row,'consumptionMode').parentElement.hidden = !roll;
@@ -152,6 +152,7 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
     const row = node('div',undefined,'production-row');
     row.dataset.id = values.id ?? crypto.randomUUID();
     row.dataset.supply = data.supplyId;
+    row.dataset.actualQuantity=data.actualQuantity??(data.actualSheets?form.elements.quantity.value:'');
     const fields = node('div',undefined,'fields');
     fields.append(field('Insumo cadastrado','supplyId','',[['','Digitar manualmente']]),
       field('Nome do material','name',data.name,null,false),
@@ -160,6 +161,7 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
       field('Unidade do pacote','purchaseUnit',data.purchaseUnit,Object.entries(measures)),
       field('Forma de consumo','useUnit',data.useUnit,Object.entries(measures)),
       field('Peças por folha','yield',data.yield),
+      field('Folhas realmente utilizadas (opcional)','actualSheets',data.actualSheets),
       field('Impressão por folha (R$)','impression',data.impression),
       field('Consumo por peça ou kit','amount',data.amount),
       field('Calcular consumo','consumptionMode',data.consumptionMode,[['length','Por comprimento'],['area','Por área (BOPP e vinil)']]),
@@ -167,6 +169,7 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
       field('Largura do recorte (cm)','pieceWidth',data.pieceWidth),
       field('Altura do recorte (cm)','pieceHeight',data.pieceHeight),
       field('Recortes por peça ou kit','pieces',data.pieces));
+    const actualNote=node('span',undefined,'hint');actualNote.dataset.actualNote='';get(fields,'actualSheets').parentElement.append(actualNote);
     const source=node('details',undefined,'material-source');source.dataset.sourceDetails='';
     source.append(node('summary','Valor pago e quantidade do material'));
     const sourceFields=node('div',undefined,'fields');
@@ -193,6 +196,7 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
     row.append(fields,source,rollNote,result,actions);
     supplyChoices(row);
     syncMaterial(row);
+    get(row,'actualSheets').addEventListener('input',()=>{row.dataset.actualQuantity=get(row,'actualSheets').value.trim()?form.elements.quantity.value:'';});
     get(row,'supplyId').addEventListener('change',()=>{
       row.dataset.supply = get(row,'supplyId').value;
       useCatalogPrice(row);
@@ -207,18 +211,21 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
     const row = node('div',undefined,'production-row');
     const fields = node('div',undefined,'fields');
     fields.append(field('Processo','process',data.process,Object.entries(processes)),
-      field('Tempo (min)','minutes',data.minutes),
+      field('Tempo (min:seg)','minutes',durationInput(data.minutes),null,false),
       field('Tempo referente a','basis',data.basis,Object.entries(bases)),
       field('Insumo para contar as folhas','sheetId',data.sheetId,[[data.sheetId,'Selecione']]));
-    row.append(fields,action('Excluir etapa',()=>{row.remove();change();}));
+    const heading=node('h4');heading.dataset.stepHeading='';
+    get(fields,'minutes').placeholder='Ex. 2:31';get(fields,'minutes').maxLength=32;
+    row.append(heading,fields,action('Excluir etapa',()=>{row.remove();change();}));
     return row;
   }
 
   function read() {
     return {materialsEnabled:$('auto-materials').checked,timeEnabled:$('auto-time').checked,
       method:$('pricing-method').value,
-      materials:Array.from(list.children,row=>({id:row.dataset.id,...readFields(row,materialSeed)})),
-      steps:Array.from(steps.children,row=>readFields(row,stepSeed))};
+      materials:Array.from(list.children,row=>({id:row.dataset.id,...readFields(row,materialSeed),actualQuantity:row.dataset.actualQuantity??''})),
+      manualSheets:$('manual-used-sheets').value.trim(),manualSheetsQuantity:$('manual-used-sheets').dataset.quantity??'',
+      steps:Array.from(steps.children,row=>{const data=readFields(row,stepSeed);return {...data,minutes:durationMinutes(data.minutes)};})};
   }
 
   function captureManual() {
@@ -228,6 +235,8 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
 
   function load(values = blankProduction) {
     captureManual();
+    $('manual-used-sheets').value=values.manualSheets??'';
+    $('manual-used-sheets').dataset.quantity=values.manualSheetsQuantity??(values.manualSheets?form.elements.quantity.value:'');
     $('auto-materials').checked = values.materialsEnabled;
     $('auto-time').checked = values.timeEnabled;
     $('pricing-method').value = values.method;
@@ -242,6 +251,14 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
   function reflect(quote,model,quantityValue) {
     const autoMaterial = model.materialsEnabled;
     const autoTime = model.timeEnabled;
+    const machine=model.steps.length===2&&model.steps.some(step=>step.process==='print')&&model.steps.some(step=>step.process==='cut');
+    $('time-total-mode').setAttribute('aria-pressed',String(!autoTime));
+    $('time-machine-mode').setAttribute('aria-pressed',String(autoTime&&machine));
+    $('time-steps-mode').setAttribute('aria-pressed',String(autoTime&&!machine));
+    const manualCount=$('manual-used-sheets');
+    $('manual-sheets-note').textContent=manualCount.value&&manualCount.dataset.quantity&&decimal(manualCount.dataset.quantity)!==decimal(quantityValue)?
+      'Quantidade de folhas anotada para '+manualCount.dataset.quantity+' peças. Nesta simulação, o app calcula pelo rendimento.':
+      'Deixe em branco para calcular pelo rendimento. Use para conferir uma produção já realizada.';
     $('material-calculator').hidden = !autoMaterial;
     $('time-calculator').hidden = !autoTime;
     if (quantityControl.value !== quantityValue) quantityControl.value = quantityValue;
@@ -258,6 +275,9 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
     for (const row of list.children) {
       syncMaterial(row);
       const id = row.dataset.id;
+      row.querySelector('[data-actual-note]').textContent=get(row,'actualSheets').value&&row.dataset.actualQuantity&&decimal(row.dataset.actualQuantity)!==decimal(quantityValue)?
+        'Folhas anotadas para '+row.dataset.actualQuantity+' peças. Para esta quantidade, o app usa o rendimento automático.':
+        'Deixe em branco para calcular automaticamente. Use, por exemplo, 7 para conferir uma produção já feita.';
       for(const input of row.querySelectorAll('[data-key]')){
         input.removeAttribute('aria-invalid');input.removeAttribute('aria-describedby');
       }
@@ -302,6 +322,9 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
       ].join(' · ');
     }
     for (const row of steps.children) {
+      const process=get(row,'process').value;
+      row.querySelector('[data-step-heading]').textContent=process==='print'?'Impressão (máquina)':process==='cut'?'Corte (máquina)':processes[process];
+      get(row,'process').parentElement.hidden=compact&&['print','cut'].includes(process);
       const select = get(row,'sheetId');
       const options = [...sheetChoices];
       let chosen = select.value;
@@ -406,6 +429,27 @@ export function setupProductionEditor({form,getWorkspace,saveSupply,saveCostSett
     saveSupply({...values,id:editingSupply?.id ?? crypto.randomUUID(),updated:Math.max(Date.now(),(editingSupply?.updated ?? 0)+1)});
     $('supply-dialog').close();
     renderCatalog();
+  });
+  $('manual-used-sheets').addEventListener('input',()=>{
+    $('manual-used-sheets').dataset.quantity=$('manual-used-sheets').value.trim()?form.elements.quantity.value:'';
+  });
+  $('time-total-mode').addEventListener('click',()=>{
+    $('auto-time').checked=false;form.elements.minutes.value=manualMinutes;change();
+  });
+  $('time-machine-mode').addEventListener('click',()=>{
+    const existing=[...steps.children].map(row=>get(row,'process').value);
+    const missing=['print','cut'].filter(process=>!existing.includes(process));
+    if(steps.children.length+missing.length>40)return notify('Esta ficha já tem o limite de etapas.');
+    $('auto-time').checked=true;
+    const hasSheet=$('auto-materials').checked||form.elements.unit.value==='sheet';
+    for(const process of missing)steps.append(stepRow({process,basis:hasSheet?'sheet':'order'}));
+    change();
+  });
+  $('time-steps-mode').addEventListener('click',()=>{
+    $('auto-time').checked=true;
+    if(![...steps.children].some(row=>!['print','cut'].includes(get(row,'process').value))&&steps.children.length<40)steps.append(stepRow());
+    change();
+    $('time-calculator').scrollIntoView({block:'center'});
   });
   $('auto-materials').addEventListener('change',()=>{
     if ($('auto-materials').checked) {
