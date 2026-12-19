@@ -30,6 +30,18 @@ export function orderPayment(order,transactions){
    total!==null&&paid===Math.round(total/2)?'half':'partial' : order.payment??'unknown';
  return {paid,remaining,payment,recorded:related.length>0,credit:total===null?0:Math.max(0,paid-total)};
 }
+// Uses the ledger, rather than the legacy payment label, to avoid missing receipts.
+export function completionReceipt(order,transactions,makeRecord,date=localDay()){
+ if(order.status!=='finished'||!Number.isFinite(order.total)||order.total<=0)return null;
+ const linked=transactions.filter(row=>row.orderId===order.id&&row.type!=='expense');
+ // A scheduled payment must be reviewed before collecting a second time.
+ if(linked.some(row=>!row.void&&row.date>date))return null;
+ const received=linked.filter(row=>!row.void).reduce((sum,row)=>sum+cents(row.amount)*(row.type==='refund'?-1:1),0);
+ const remaining=cents(order.total)-received;
+ if(remaining<=0)return null;
+ return {...makeRecord(),type:'income',description:('Recebimento ao finalizar · '+order.product).slice(0,150),
+  amount:remaining/100,date,category:'Pedidos',method:order.paymentMethod??'',orderId:order.id,void:false};
+}
 export function monthlyCash(transactions,month){
  const active=transactions.filter(row=>!row.void&&row.date.startsWith(month+'-'));
  const income=active.filter(row=>row.type==='income').reduce((n,row)=>n+cents(row.amount),0);

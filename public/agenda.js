@@ -4,7 +4,7 @@ import {orderConsumption, orderItems, inventory, localDay, monthlyOrders, normal
 
 import {previewClientDocument, setupPaymentSelect} from './client-document.js';
 
-import {orderPayment} from './finance.js';
+import {orderPayment,completionReceipt} from './finance.js';
 
 const $ = id => document.getElementById(id);
 const info = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:6});
@@ -122,6 +122,18 @@ export function setupOperations(getWorkspace, save, notify, onPayment) {
     render();
     notify(saved ? (typeof message === 'function' ? message() : message) :
       'Falha ao salvar neste navegador. Exporte uma cópia para guardar os dados.');
+  }
+
+  function finishPayment(entry,patch){
+    const ws=getWorkspace();
+    const receipt=completionReceipt(entry,ws.transactions,()=>changed());
+    if(!receipt)return;
+    const amount=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(receipt.amount);
+    const legacy=!ws.transactions.some(row=>row.orderId===entry.id&&row.type!=='expense')&&['paid','half'].includes(entry.payment);
+    const note=legacy?' O status antigo de pagamento ainda não tem lançamento no caixa; o valor acima inclui esse pagamento.':'';
+    if(!window.confirm('A cliente já pagou '+amount+'? Registrar esse recebimento no financeiro com a data de hoje?'+note+' Se você já lançou esse valor sem vincular ao pedido, cancele para não duplicar. OK: finalizar e registrar. Cancelar: finalizar sem novo recebimento.'))return;
+    patch.transactions=[receipt];
+    entry.payment='paid';
   }
 
   function recipeFor(product) {
@@ -397,6 +409,7 @@ export function setupOperations(getWorkspace, save, notify, onPayment) {
       return speakError('order-error','Confira o produto, a quantidade, as datas e os valores dos materiais.');
     }
     const patch = {orders:[entry]};
+    if(entry.status==='finished'&&editingOrder?.status!=='finished')finishPayment(entry,patch);
     if (input.has('reuse')) {
       const recipes=new Map();
       for(const item of orderItems(entry)){
@@ -495,9 +508,19 @@ export function setupOperations(getWorkspace, save, notify, onPayment) {
         select.value = entry.status;
         return;
       }
-      update({orders:[{...entry,...changed(entry),status}]},'Status atualizado.');
+      const next={...entry,...changed(entry),status};
+      const patch={orders:[next]};
+      if(status==='finished'&&entry.status!=='finished')finishPayment(next,patch);
+      update(patch,patch.transactions?'Pedido finalizado. Recebimento registrado no financeiro.':'Status atualizado.');
     });
     const actions = node('div',undefined,'actions row');
+    if(entry.status==='finished'&&completionReceipt(entry,getWorkspace().transactions,()=>({}))){
+      actions.append(button('Receber saldo no financeiro',()=>{
+        const next={...entry,...changed(entry)};
+        const patch={orders:[next]};finishPayment(next,patch);
+        if(patch.transactions)update(patch,'Recebimento registrado no financeiro.');
+      }));
+    }
     actions.append(button('Registrar pagamento',()=>onPayment(entry)),button('Editar pedido',()=>openExisting(entry)),button('Anexar fotos',()=>{openExisting(entry);$('order-photo-input').scrollIntoView({block:'center'});$('order-photo-input').focus();}),button('Ficha da cliente',()=>{
       if (!entry.customer) {
         openExisting(entry);
