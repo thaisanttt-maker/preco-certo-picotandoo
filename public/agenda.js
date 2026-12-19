@@ -128,10 +128,6 @@ export function setupOperations(getWorkspace, save, notify, onPayment) {
     const ws=getWorkspace();
     const receipt=completionReceipt(entry,ws.transactions,()=>changed());
     if(!receipt)return;
-    const amount=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(receipt.amount);
-    const legacy=!ws.transactions.some(row=>row.orderId===entry.id&&row.type!=='expense')&&['paid','half'].includes(entry.payment);
-    const note=legacy?' O status antigo de pagamento ainda não tem lançamento no caixa; o valor acima inclui esse pagamento.':'';
-    if(!window.confirm('A cliente já pagou '+amount+'? Registrar esse recebimento no financeiro com a data de hoje?'+note+' Se você já lançou esse valor sem vincular ao pedido, cancele para não duplicar. OK: finalizar e registrar. Cancelar: finalizar sem novo recebimento.'))return;
     patch.transactions=[receipt];
     entry.payment='paid';
   }
